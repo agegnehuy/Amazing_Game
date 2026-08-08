@@ -259,7 +259,7 @@ MonoBehaviour:
   m_text: Enter your name
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c09576cd302e7707e9e0248bfbf19cb9, type: 2}
-  m_sharedMaterial: {fileID: -255430209772418147, guid: c09576cd302e7707e9e0248bfbf19cb9, type: 2}
+  m_sharedMaterial: {fileID: -675732263634876046, guid: c09576cd302e7707e9e0248bfbf19cb9, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -487,7 +487,7 @@ MonoBehaviour:
   m_text: "\u200B"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c09576cd302e7707e9e0248bfbf19cb9, type: 2}
-  m_sharedMaterial: {fileID: -255430209772418147, guid: c09576cd302e7707e9e0248bfbf19cb9, type: 2}
+  m_sharedMaterial: {fileID: -675732263634876046, guid: c09576cd302e7707e9e0248bfbf19cb9, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

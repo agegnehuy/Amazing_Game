@@ -13,7 +13,8 @@ public static class SplashScreenBuilder
     private const string ScenePath = "Assets/Scenes/SplashScreen.unity";
     private const string UiArtFolder = "Assets/Art/UI";
     private const string PrefabFolder = "Assets/Prefabs/UI";
-    private const string CompositeArtPath = "Assets/image/lg1(3).PNG";
+    private const string BackgroundPath = "Assets/Art/UI/SplashBackground.png";
+    private const string LogoPath = "Assets/Art/UI/kidy_road_safety_logo.png";
 
     [MenuItem("Road Safety/Build Splash Screen")]
     public static void Build()
@@ -26,20 +27,22 @@ public static class SplashScreenBuilder
         var roundedGreen = CreateSlicedSprite("rounded_green_fill", new Color32(91, 201, 0, 255), 48);
         var roundedWhite = CreateSlicedSprite("rounded_white_panel", new Color32(255, 255, 255, 245), 42);
 
-        var sourceSprite = LoadFirstSprite(CompositeArtPath);
+        var backgroundSprite = LoadFirstSprite(BackgroundPath);
+        var logoSprite = LoadFirstSprite(LogoPath);
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         scene.name = "SplashScreen";
 
         var canvas = CreateCanvas();
+        CreateCamera();
         CreateEventSystem();
 
-        var background = CreateImage("Background", canvas.transform, sourceSprite, new Color32(255, 255, 255, 255));
+        var background = CreateImage("Background", canvas.transform, backgroundSprite, new Color32(255, 255, 255, 255));
         Stretch(background.rectTransform);
-        background.preserveAspect = false;
+        background.preserveAspect = true;
 
         var logo = CreateGroup("Logo", canvas.transform, new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(210f, 170f));
         logo.gameObject.AddComponent<CanvasGroup>();
-        var logoImage = CreateImage("RoadSignLogo", logo, sourceSprite, Color.white);
+        var logoImage = CreateImage("RoadSignLogo", logo, logoSprite, Color.white);
         Stretch(logoImage.rectTransform);
         logoImage.preserveAspect = true;
 
@@ -116,6 +119,18 @@ public static class SplashScreenBuilder
     private static void CreateEventSystem()
     {
         new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+    }
+
+    private static void CreateCamera()
+    {
+        GameObject cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+        cameraObject.tag = "MainCamera";
+        cameraObject.transform.position = new Vector3(0f, 0f, -10f);
+
+        Camera camera = cameraObject.GetComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color32(39, 170, 225, 255);
+        camera.orthographic = true;
     }
 
     private static RectTransform CreateGroup(string name, Transform parent, Vector2 anchor, Vector2 anchoredPosition, Vector2 size)

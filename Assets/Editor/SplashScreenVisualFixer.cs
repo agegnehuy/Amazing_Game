@@ -7,7 +7,7 @@ using UnityEngine.UI;
 public static class SplashScreenVisualFixer
 {
     private const string ScenePath = "Assets/Scenes/SplashScreen.unity";
-    private const string BackgroundPath = "Assets/Art/UI/city_road_background.png";
+    private const string BackgroundPath = "Assets/Art/UI/SplashBackground.png";
     private const string LogoPath = "Assets/Art/UI/kidy_road_safety_logo.png";
     private const string WhitePanelPath = "Assets/Art/UI/rounded_white_panel.png";
 
@@ -24,7 +24,7 @@ public static class SplashScreenVisualFixer
         var cardSprite = AssetDatabase.LoadAssetAtPath<Sprite>(WhitePanelPath);
 
         var canvas = GameObject.Find("Canvas");
-        AssignImage("Canvas/Background", backgroundSprite, Image.Type.Simple, false, Color.white);
+        AssignImage("Canvas/Background", backgroundSprite, Image.Type.Simple, true, Color.white);
 
         var logo = SetRect("Canvas/Logo", new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(190f, 170f));
         if (logo != null && logo.GetComponent<CanvasGroup>() == null)

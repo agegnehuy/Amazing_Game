@@ -13,20 +13,113 @@ public static class SceneFlowRepair
     private const string SplashScenePath = "Assets/Scenes/SplashScreen.unity";
     private const string LoginScenePath = "Assets/Scenes/LoginScene.unity";
     private const string MainMenuScenePath = "Assets/Scenes/MainMenu.unity";
+    private const string LevelSelectScenePath = "Assets/Scenes/LevelSelect.unity";
+
+    [InitializeOnLoadMethod]
+    private static void PinPlayModeToSplashScreen()
+    {
+        if (!System.IO.File.Exists(SplashScenePath))
+        {
+            return;
+        }
+
+        SceneAsset splashScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(SplashScenePath);
+        if (splashScene != null)
+        {
+            EditorSceneManager.playModeStartScene = splashScene;
+        }
+    }
 
     [MenuItem("Road Safety/Repair Scene Flow")]
     public static void Repair()
     {
         RepairEventSystem(SplashScenePath);
         RepairEventSystem(LoginScenePath);
-        EnsureMainMenuScene();
+        RepairEventSystem(MainMenuScenePath);
+        RepairEventSystem(LevelSelectScenePath);
         AddSceneToBuildSettings(MainMenuScenePath);
+        AddSceneToBuildSettings(LevelSelectScenePath);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
     }
 
+    [MenuItem("Road Safety/Open From Splash Screen")]
+    public static void OpenFromSplashScreen()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.LogWarning("Exit Play Mode before opening SplashScreen from the editor menu.");
+            return;
+        }
+
+        if (!System.IO.File.Exists(SplashScenePath))
+        {
+            Debug.LogError($"Missing splash scene at {SplashScenePath}");
+            return;
+        }
+
+        AddSceneToBuildSettings(SplashScenePath);
+        AddSceneToBuildSettings(LoginScenePath);
+        AddSceneToBuildSettings(MainMenuScenePath);
+        AddSceneToBuildSettings(LevelSelectScenePath);
+
+        SceneAsset splashScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(SplashScenePath);
+        EditorSceneManager.playModeStartScene = splashScene;
+        EditorSceneManager.OpenScene(SplashScenePath, OpenSceneMode.Single);
+
+        Debug.Log("Ready to play from SplashScreen. Press Play in the Unity Editor.");
+    }
+
+    [MenuItem("Road Safety/Repair Splash Screen Visuals")]
+    public static void RepairSplashScreenVisuals()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.LogWarning("Exit Play Mode before repairing SplashScreen visuals.");
+            return;
+        }
+
+        if (!System.IO.File.Exists(SplashScenePath))
+        {
+            Debug.LogError($"Missing splash scene at {SplashScenePath}");
+            return;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(SplashScenePath, OpenSceneMode.Single);
+        EnsureMainCamera();
+
+        Canvas canvas = Object.FindFirstObjectByType<Canvas>();
+        if (canvas != null)
+        {
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.worldCamera = null;
+            canvas.targetDisplay = 0;
+            canvas.transform.localScale = Vector3.one;
+
+            RectTransform canvasRect = canvas.GetComponent<RectTransform>();
+            if (canvasRect != null)
+            {
+                canvasRect.localScale = Vector3.one;
+            }
+
+            RepairSplashBackgrounds(canvas.transform);
+            EditorUtility.SetDirty(canvas.gameObject);
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Debug.Log("SplashScreen visuals repaired: camera restored, canvas scale reset, and background set to the menu background image.");
+    }
+
     private static void RepairEventSystem(string scenePath)
     {
+        if (!System.IO.File.Exists(scenePath))
+        {
+            return;
+        }
+
         Scene scene = EditorSceneManager.OpenScene(scenePath);
         EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>();
         if (eventSystem == null)
@@ -52,58 +145,78 @@ public static class SceneFlowRepair
         EditorSceneManager.SaveScene(scene);
     }
 
-    private static void EnsureMainMenuScene()
+    private static void EnsureMainCamera()
     {
-        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        scene.name = "MainMenu";
-
-        GameObject cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
-        cameraObject.tag = "MainCamera";
-        cameraObject.transform.position = new Vector3(0f, 0f, -10f);
-        Camera camera = cameraObject.GetComponent<Camera>();
-        camera.orthographic = true;
-        camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color32(39, 170, 225, 255);
-
-        GameObject canvasObject = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-        Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
-
-        Image background = new GameObject("Background", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
-        background.transform.SetParent(canvasObject.transform, false);
-        background.color = new Color32(39, 170, 225, 255);
-        Stretch(background.rectTransform);
-
-        TMP_FontAsset titleFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Fonts/Poppins/Poppins-ExtraBold SDF.asset")
-            ?? AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
-
-        TextMeshProUGUI title = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-        title.transform.SetParent(canvasObject.transform, false);
-        title.text = "MAIN MENU";
-        title.font = titleFont;
-        if (titleFont != null && titleFont.material != null)
+        Camera camera = Camera.main;
+        if (camera == null)
         {
-            title.fontSharedMaterial = titleFont.material;
+            GameObject cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            cameraObject.tag = "MainCamera";
+            camera = cameraObject.GetComponent<Camera>();
         }
-        title.fontSize = 72f;
-        title.fontStyle = FontStyles.Bold;
-        title.alignment = TextAlignmentOptions.Center;
-        title.color = Color.white;
-        SetRect(title.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 120f));
 
-        GameObject eventSystemObject = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
-        eventSystemObject.name = "EventSystem";
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.orthographic = true;
+        camera.transform.position = new Vector3(0f, 0f, -10f);
+        EditorUtility.SetDirty(camera.gameObject);
+    }
 
-        EditorSceneManager.SaveScene(scene, MainMenuScenePath);
+    private static void RepairSplashBackgrounds(Transform canvasTransform)
+    {
+        Sprite backgroundSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/SplashBackground.png");
+        bool assignedMainBackground = false;
+
+        for (int i = 0; i < canvasTransform.childCount; i++)
+        {
+            Transform child = canvasTransform.GetChild(i);
+            if (child.name != "Background")
+            {
+                continue;
+            }
+
+            Image image = child.GetComponent<Image>();
+            RectTransform rect = child.GetComponent<RectTransform>();
+            bool fullScreen = rect != null
+                && rect.anchorMin == Vector2.zero
+                && rect.anchorMax == Vector2.one
+                && rect.offsetMin == Vector2.zero
+                && rect.offsetMax == Vector2.zero;
+
+            if (!fullScreen)
+            {
+                continue;
+            }
+
+            if (!assignedMainBackground)
+            {
+                child.gameObject.SetActive(true);
+                if (image != null)
+                {
+                    image.sprite = backgroundSprite;
+                    image.color = Color.white;
+                    image.type = Image.Type.Simple;
+                    image.preserveAspect = true;
+                    EditorUtility.SetDirty(image);
+                }
+                assignedMainBackground = true;
+            }
+            else
+            {
+                child.gameObject.SetActive(false);
+            }
+
+            EditorUtility.SetDirty(child.gameObject);
+        }
     }
 
     private static void AddSceneToBuildSettings(string scenePath)
     {
+        if (!System.IO.File.Exists(scenePath))
+        {
+            return;
+        }
+
         List<EditorBuildSettingsScene> scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
         if (scenes.Exists(scene => scene.path == scenePath))
         {

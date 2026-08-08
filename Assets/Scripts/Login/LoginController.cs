@@ -3,6 +3,9 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+#if UNITY_EDITOR
+using UnityEditor.SceneManagement;
+#endif
 
 namespace RoadSafetyLearningGame.Login
 {
@@ -205,7 +208,11 @@ namespace RoadSafetyLearningGame.Login
 
             if (!Application.CanStreamedLevelBeLoaded(mainMenuSceneName))
             {
+#if UNITY_EDITOR
+                EditorSceneManager.LoadSceneInPlayMode("Assets/Scenes/MainMenu.unity", new LoadSceneParameters(LoadSceneMode.Single));
+#else
                 SetValidationMessage("Profile saved. Main Menu is coming next.", false);
+#endif
                 return;
             }
 
