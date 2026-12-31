@@ -113,7 +113,7 @@ public static class LevelSelectSceneBuilder
 
         TMP_Text subtitle = CreateText("Subtitle", parent, "Learn. Practice. Stay Safe.", medium, 34, Color.white, TextAlignmentOptions.Center);
         SetRect(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(760f, 48f), new Vector2(0f, -254f));
-        subtitle.enableWordWrapping = false;
+        subtitle.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private static LevelCardUI CreateCard(Transform parent, LevelSelectController controller, int number, string title, string description, string icon, Color accent, Color buttonColor, TMP_FontAsset semiBold, TMP_FontAsset medium, Sprite panelSprite, Sprite buttonSprite)
@@ -199,7 +199,7 @@ public static class LevelSelectSceneBuilder
         text.color = color;
         text.alignment = alignment;
         text.enableAutoSizing = false;
-        text.enableWordWrapping = true;
+        text.textWrappingMode = TextWrappingModes.Normal;
         return text;
     }
 
