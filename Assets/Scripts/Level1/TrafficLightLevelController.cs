@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using RoadSafetyLearningGame.Signs;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -20,6 +21,9 @@ namespace RoadSafetyLearningGame.Level1
 
         private const string SelectedCharacterKey = "RoadSafety_SelectedCharacter";
         private const string Level1CompleteKey = "RoadSafety_Level1Complete";
+        private const string Level3CompleteKey = "RoadSafety_Level3Complete";
+        private const int ChallengeRounds = 3;
+        private static readonly Color EveningTint = new Color(0.62f, 0.62f, 0.86f, 1f);
         private const string LastStartingLightKey = "RoadSafety_Level1LastStartingLight";
         private const float WaitingPlayerScale = 0.9f;
         // Characters shrink a little with distance, and walk to the middle of the far sidewalk.
@@ -36,10 +40,16 @@ namespace RoadSafetyLearningGame.Level1
 
         // Set by Play Again so the child is not asked to choose a character again.
         private static bool replaySameCharacter;
+        // Level 3 only: safe crossings so far.
+        private static int roundsDone;
         // The character PNGs have different transparent gaps below their shoes.
         // These measured ratios let the visible feet land on the waiting island.
         private const float BoyBottomPaddingRatio = 288f / 1536f;
         private const float GirlBottomPaddingRatio = 325f / 1536f;
+
+        [Header("Level 3")]
+        [Tooltip("Evening street, faster cars, and a road sign question before each of three crossings.")]
+        [SerializeField] private bool eveningChallenge;
 
         [Header("Character Selection")]
         [SerializeField] private RectTransform characterChoiceOverlay;
@@ -100,6 +110,8 @@ namespace RoadSafetyLearningGame.Level1
         private CharacterRig playerRig;
         private CharacterRig friendRig;
         private bool accident;
+        private SignQuestionView signQuestion;
+        private bool signSolved;
         private TextMeshProUGUI hintText;
         private RectTransform selectedPlayer;
         private RectTransform waitingAnchor;
@@ -132,6 +144,16 @@ namespace RoadSafetyLearningGame.Level1
 
         private void Awake()
         {
+            if (!replaySameCharacter)
+            {
+                roundsDone = 0;
+            }
+            if (eveningChallenge)
+            {
+                carSpeed += 40f * roundsDone;
+            }
+            Level1TrafficVehicle.HeadlightsOn = eveningChallenge;
+
             EnsureSymmetricRoadLayout();
             EnsureWaitingIslandVisual();
             RestyleTrafficSignals();
@@ -148,6 +170,21 @@ namespace RoadSafetyLearningGame.Level1
             RegisterCars(nearLaneCars);
             RegisterCars(farLaneCars);
             ChooseStartingPhase();
+            TintForEvening(nearLaneSpawn.parent.parent);
+            TintForEvening(island);
+        }
+
+        private void TintForEvening(Transform root)
+        {
+            if (!eveningChallenge || root == null)
+            {
+                return;
+            }
+
+            foreach (Image image in root.GetComponentsInChildren<Image>(true))
+            {
+                image.color *= EveningTint;
+            }
         }
 
         private void Start()
@@ -211,10 +248,11 @@ namespace RoadSafetyLearningGame.Level1
             AddPedestrian("NpcGirl", road, 260f, 860f, 50f);
         }
 
-        private static RectTransform AddBehindRoad(RectTransform item, RectTransform road, Vector2 position, Vector2 size)
+        private RectTransform AddBehindRoad(RectTransform item, RectTransform road, Vector2 position, Vector2 size)
         {
             SetRect(item, position, size);
             item.SetSiblingIndex(road.GetSiblingIndex());
+            TintForEvening(item);
             return item;
         }
 
@@ -224,7 +262,9 @@ namespace RoadSafetyLearningGame.Level1
             root.SetParent(transform, false);
             AddBehindRoad(root, road, new Vector2(x, StandingY(FarSidewalkFeetY + 4f, 285f, FarPlayerScale, BoyBottomPaddingRatio)), new Vector2(205f, 285f));
             root.localScale = Vector3.one * FarPlayerScale;
-            return CharacterRig.Create(root, art, view);
+            CharacterRig rig = CharacterRig.Create(root, art, view);
+            TintForEvening(root);
+            return rig;
         }
 
         private void AddPedestrian(string art, RectTransform road, float from, float to, float speed)
@@ -630,10 +670,33 @@ namespace RoadSafetyLearningGame.Level1
             SelectCharacter("Girl", girlRect, boyRect);
         }
 
+        private void AskAboutSign(Action onSolved)
+        {
+            if (signQuestion != null)
+            {
+                return;
+            }
+
+            SetActive(characterChoiceOverlay, false);
+            signQuestion = SignQuestionView.Create(transform, resultPanel.GetComponent<Image>().sprite, retryButton.image.sprite, resultMessage.font, new Vector2(0f, -20f));
+            signQuestion.Ask(Random.Range(0, SignQuestionView.Signs.Length), $"ROUND {roundsDone + 1} OF {ChallengeRounds}", _ =>
+            {
+                signSolved = true;
+                Destroy(signQuestion.gameObject);
+                onSolved();
+            });
+        }
+
         private void SelectCharacter(string value, RectTransform player, RectTransform other)
         {
             if (gameplayStarted || player == null || other == null)
             {
+                return;
+            }
+
+            if (eveningChallenge && !signSolved)
+            {
+                AskAboutSign(() => SelectCharacter(value, player, other));
                 return;
             }
 
@@ -644,6 +707,7 @@ namespace RoadSafetyLearningGame.Level1
             selectedPlayer.localScale = Vector3.one;
             playerRig = CharacterRig.Create(selectedPlayer, value, CharacterRig.View.Back, CharacterRig.View.Front);
             // The other child waits as a friend across the road.
+            TintForEvening(selectedPlayer);
             friendRig = AddFarCharacter(value == "Boy" ? "Girl" : "Boy", nearLaneSpawn.parent.parent as RectTransform, 125f, CharacterRig.View.Front);
             SetActive(selectedPlayer, true);
             SetActive(other, false);
@@ -1160,6 +1224,23 @@ namespace RoadSafetyLearningGame.Level1
 
         private void CompleteCrossing()
         {
+            if (eveningChallenge)
+            {
+                roundsDone++;
+                if (roundsDone < ChallengeRounds)
+                {
+                    retryButton.GetComponentInChildren<TMP_Text>().text = "NEXT ROUND";
+                    EndRound($"ROUND {roundsDone} DONE!", "Safe crossing! The next round has faster cars.", true);
+                    return;
+                }
+
+                roundsDone = 0;
+                PlayerPrefs.SetInt(Level3CompleteKey, 1);
+                PlayerPrefs.Save();
+                EndRound("ROAD SAFETY HERO!", "You know the signs and you cross safely, even in the evening!", true);
+                return;
+            }
+
             PlayerPrefs.SetInt(Level1CompleteKey, 1);
             PlayerPrefs.Save();
             EndRound("GREAT JOB!", "You stopped in the middle, checked the second light, and crossed safely!", true);

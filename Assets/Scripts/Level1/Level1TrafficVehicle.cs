@@ -16,10 +16,14 @@ namespace RoadSafetyLearningGame.Level1
             ("CarYellow", 226f, 1034f, 121f)
         };
 
+        /// <summary>Set by the level before any car appears.</summary>
+        public static bool HeadlightsOn;
+
         private readonly RectTransform[] wheels = new RectTransform[2];
         private RectTransform rect;
         private RectTransform artwork;
         private Image brakeGlow;
+        private RectTransform headlight;
         private float wheelRadius;
         private float lastX;
         private float lastSpeed;
@@ -51,7 +55,7 @@ namespace RoadSafetyLearningGame.Level1
                 wheelRadius = radius * scale;
                 for (int i = 0; i < 2; i++)
                 {
-                    wheels[i] = CharacterRig.AddImage(artwork, "Wheel", sprite + "_Wheel", Color.white).rectTransform;
+                    wheels[i] = CharacterRig.AddImage(artwork, "Wheel", sprite + "_Wheel", image.color).rectTransform;
                     wheels[i].sizeDelta = Vector2.one * (wheelRadius * 2f);
                     wheels[i].anchoredPosition = new Vector2(((i == 0 ? left : right) - pixels.x * 0.5f) * scale, bottom + wheelRadius);
                 }
@@ -59,6 +63,12 @@ namespace RoadSafetyLearningGame.Level1
 
             brakeGlow = CharacterRig.AddImage(rect, "BrakeLight", "SoftGlow", Color.clear);
             brakeGlow.rectTransform.sizeDelta = new Vector2(46f, 46f);
+            if (HeadlightsOn)
+            {
+                headlight = CharacterRig.AddImage(rect, "Headlight", "HeadlightBeam", new Color(1f, 0.93f, 0.66f, 0.6f)).rectTransform;
+                headlight.pivot = new Vector2(0f, 0.5f);
+                headlight.sizeDelta = new Vector2(190f, 64f);
+            }
         }
 
         private void OnEnable()
@@ -67,6 +77,11 @@ namespace RoadSafetyLearningGame.Level1
             lastSpeed = 0f;
             // Cars enter from the left driving right, and from the right driving left.
             brakeGlow.rectTransform.anchoredPosition = new Vector2(Mathf.Sign(lastX) * rect.rect.width * 0.47f, 4f);
+            if (headlight != null)
+            {
+                headlight.anchoredPosition = new Vector2(-Mathf.Sign(lastX) * rect.rect.width * 0.45f, -8f);
+                headlight.localScale = new Vector3(-Mathf.Sign(lastX), 1f, 1f);
+            }
         }
 
         private void LateUpdate()
