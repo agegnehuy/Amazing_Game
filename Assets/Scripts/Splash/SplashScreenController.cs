@@ -5,6 +5,7 @@ using RoadSafetyLearningGame.Stages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace RoadSafetyLearningGame.Splash
 {
@@ -18,13 +19,11 @@ namespace RoadSafetyLearningGame.Splash
 
         [Header("Animated Elements")]
         [SerializeField] private CanvasGroup logoGroup;
-        [SerializeField] private CanvasGroup titleGroup;
         [SerializeField] private LoadingBarController loadingBar;
         [SerializeField] private TMP_Text loadingText;
 
         [Header("Timing")]
         [SerializeField, Min(0f)] private float logoFadeDuration = 0.65f;
-        [SerializeField, Min(0f)] private float titleFadeDuration = 0.65f;
         [SerializeField, Min(0.05f)] private float loadingTextStepDuration = 0.35f;
 
         private const float ChildScale = 0.8f;
@@ -39,7 +38,6 @@ namespace RoadSafetyLearningGame.Splash
             // Phones default to 30 frames per second, which makes the traffic look jerky.
             Application.targetFrameRate = 60;
             SetCanvasGroupAlpha(logoGroup, 0f);
-            SetCanvasGroupAlpha(titleGroup, 0f);
             loadingBar?.SetProgress(0f);
 
             if (loadingText != null)
@@ -110,10 +108,9 @@ namespace RoadSafetyLearningGame.Splash
         {
             loadingTextRoutine = StartCoroutine(AnimateLoadingText());
 
+            yield return PlayLogo();
             StartCoroutine(StageKit.Pop(logoGroup.transform));
             yield return FadeCanvasGroup(logoGroup, 0f, 1f, logoFadeDuration);
-            StartCoroutine(StageKit.Pop(titleGroup.transform));
-            yield return FadeCanvasGroup(titleGroup, 0f, 1f, titleFadeDuration);
             yield return FillLoadingBar();
 
             if (loadingTextRoutine != null)
@@ -128,6 +125,60 @@ namespace RoadSafetyLearningGame.Splash
 
             bool knownChild = PlayerPrefs.GetString("ChildName", string.Empty).Trim().Length > 0;
             SceneManager.LoadScene(knownChild ? knownChildSceneName : nextSceneName);
+        }
+
+        // The brand opening on navy: the shield, then the star, then the name word by word.
+        private IEnumerator PlayLogo()
+        {
+            const float popTime = 0.4f;
+            Image cover = StageKit.NewImage(transform, "LogoCover", null, new Color(0.031f, 0.118f, 0.275f), Vector2.zero, Vector2.zero);
+            cover.rectTransform.anchorMin = Vector2.zero;
+            cover.rectTransform.anchorMax = Vector2.one;
+            CanvasGroup group = cover.gameObject.AddComponent<CanvasGroup>();
+
+            (string name, Vector2 position, float start)[] parts =
+            {
+                ("Shield", new Vector2(-321.5f, 0f), 0.15f),
+                ("Star", new Vector2(-321f, 92.5f), 0.6f),
+                ("Road", Vector2.zero, 1f),
+                ("Safety", Vector2.zero, 1.15f),
+                ("Heroes", Vector2.zero, 1.3f)
+            };
+            float[] wordHeights = { 184.5f, -15.5f, -181f };
+            RectTransform[] images = new RectTransform[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                Sprite art = Resources.Load<Sprite>("Brand/" + parts[i].name);
+                // The words start at the same left edge.
+                Vector2 position = i < 2 ? parts[i].position : new Vector2(-6f + art.rect.width * 0.5f, wordHeights[i - 2]);
+                images[i] = StageKit.NewImage(cover.transform, parts[i].name, art, Color.white, position, art.rect.size).rectTransform;
+                images[i].localScale = Vector3.zero;
+            }
+
+            // The first frame after a scene load can be long.
+            yield return null;
+            bool starSound = false;
+            for (float time = 0f; time < 2.3f; time += Mathf.Min(Time.deltaTime, 0.05f))
+            {
+                for (int i = 0; i < images.Length; i++)
+                {
+                    float u = Mathf.Clamp01((time - parts[i].start) / popTime) - 1f;
+                    images[i].localScale = Vector3.one * (1f + 2.7f * u * u * u + 1.7f * u * u);
+                    if (i == 1)
+                    {
+                        images[i].localRotation = Quaternion.Euler(0f, 0f, 144f * u * u);
+                    }
+                }
+                if (!starSound && time >= parts[1].start)
+                {
+                    starSound = true;
+                    UI.GameAudio.Play("Star");
+                }
+                yield return null;
+            }
+
+            yield return FadeCanvasGroup(group, 1f, 0f, 0.35f);
+            Destroy(cover.gameObject);
         }
 
         private IEnumerator FillLoadingBar()

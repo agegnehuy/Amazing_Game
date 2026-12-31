@@ -41,6 +41,7 @@ namespace RoadSafetyLearningGame.Stages
             string child = PlayerPrefs.GetString("ChildName", string.Empty).Trim();
             kit.NewText(card, 34f, StageKit.Blue, new Vector2(0f, 350f), new Vector2(1000f, 50f)).text = "CERTIFICATE";
             kit.NewText(card, 76f, StageKit.Green, new Vector2(0f, 275f), new Vector2(1080f, 100f)).text = "ROAD SAFETY HERO";
+            StageKit.NewImage(card, "Logo", Resources.Load<Sprite>("Brand/LogoShield"), Color.white, new Vector2(-468f, 302f), new Vector2(132f, 150f)).preserveAspect = true;
             StageKit.AddStars(owner, card, 3, new Vector2(0f, 135f), 130f);
             TMP_Text name = kit.NewText(card, 84f, StageKit.Navy, new Vector2(0f, -10f), new Vector2(1000f, 110f));
             name.enableAutoSizing = true;
