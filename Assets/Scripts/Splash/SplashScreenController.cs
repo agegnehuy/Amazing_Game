@@ -9,6 +9,8 @@ namespace RoadSafetyLearningGame.Splash
     {
         [Header("Scene Flow")]
         [SerializeField] private string nextSceneName = "LoginScene";
+        [Tooltip("Opened instead when the child already gave a name.")]
+        [SerializeField] private string knownChildSceneName = "MainMenu";
         [SerializeField, Min(0.1f)] private float loadingDuration = 3f;
 
         [Header("Animated Elements")]
@@ -61,7 +63,8 @@ namespace RoadSafetyLearningGame.Splash
                 loadingText.text = "LOADING...";
             }
 
-            SceneManager.LoadScene(nextSceneName);
+            bool knownChild = PlayerPrefs.GetString("ChildName", string.Empty).Trim().Length > 0;
+            SceneManager.LoadScene(knownChild ? knownChildSceneName : nextSceneName);
         }
 
         private IEnumerator FillLoadingBar()

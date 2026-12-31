@@ -37,7 +37,6 @@ namespace RoadSafetyLearningGame.Login
         {
             EnsureStandaloneInputModule();
             RepairInputField(childNameInput, TMP_InputField.ContentType.Standard);
-            EnsureEthiopicFallbacks();
 
             if (childNameInput != null)
             {
@@ -104,39 +103,6 @@ namespace RoadSafetyLearningGame.Login
             if (inputField.placeholder is Graphic placeholderGraphic)
             {
                 placeholderGraphic.raycastTarget = false;
-            }
-        }
-
-        private static void EnsureEthiopicFallbacks()
-        {
-            TMP_FontAsset ethiopicFont = Resources.Load<TMP_FontAsset>("NotoSansEthiopic-Regular SDF");
-            if (ethiopicFont == null)
-            {
-                Font sourceFont = Resources.Load<Font>("NotoSansEthiopic-Regular");
-                if (sourceFont != null)
-                {
-                    ethiopicFont = TMP_FontAsset.CreateFontAsset(sourceFont);
-                    ethiopicFont.name = "NotoSansEthiopic-Regular Runtime SDF";
-                }
-            }
-
-            if (ethiopicFont == null)
-            {
-                return;
-            }
-
-            foreach (TMP_Text text in FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
-            {
-                TMP_FontAsset font = text.font;
-                if (font != null && !font.fallbackFontAssetTable.Contains(ethiopicFont))
-                {
-                    font.fallbackFontAssetTable.Add(ethiopicFont);
-                }
-
-                if (text.text.Contains("አ"))
-                {
-                    text.font = ethiopicFont;
-                }
             }
         }
 
