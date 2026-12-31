@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -12,6 +13,7 @@ namespace RoadSafetyLearningGame.LevelSelect
         [SerializeField] private string mainMenuSceneName = "MainMenu";
         [SerializeField] private Button backButton;
         [SerializeField] private LevelCardUI[] levelCards;
+        [SerializeField] private StageMap map;
 
         private readonly string[] levelSceneNames =
         {
@@ -49,6 +51,20 @@ namespace RoadSafetyLearningGame.LevelSelect
         private void Start()
         {
             RefreshCards();
+            int current = CurrentStage();
+            map.Open(current);
+            EventSystem.current.firstSelectedGameObject = levelCards[current - 1].FocusTarget;
+        }
+
+        // The first open stage that is not finished, or the last one when all are done.
+        private int CurrentStage()
+        {
+            int stage = 1;
+            while (stage < levelCards.Length && IsLevelUnlocked(stage + 1))
+            {
+                stage++;
+            }
+            return stage;
         }
 
         public void RefreshCards()
@@ -81,7 +97,7 @@ namespace RoadSafetyLearningGame.LevelSelect
                 return;
             }
 
-            SceneManager.LoadScene(sceneName);
+            map.WalkTo(levelNumber, () => SceneManager.LoadScene(sceneName));
         }
 
         public void BackToMainMenu()
@@ -113,7 +129,7 @@ namespace RoadSafetyLearningGame.LevelSelect
                 return;
             }
 
-            levelCards[index].SetState(unlocked, PlayerPrefs.GetInt($"RoadSafety_Level{index + 1}Complete", 0) == 1);
+            levelCards[index].SetState(unlocked, PlayerPrefs.GetInt($"RoadSafety_Level{index + 1}Complete", 0) == 1, index + 1 == CurrentStage());
         }
     }
 }

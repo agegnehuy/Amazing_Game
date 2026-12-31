@@ -4,38 +4,29 @@ using UnityEngine.UI;
 
 namespace RoadSafetyLearningGame.LevelSelect
 {
+    /// <summary>One stage on the town map: a round picture button with a name sign below the road.</summary>
     public sealed class LevelCardUI : MonoBehaviour
     {
         [SerializeField] private int levelNumber = 1;
         [SerializeField] private LevelSelectController controller;
-        [SerializeField] private CanvasGroup canvasGroup;
-        [SerializeField] private Image accentImage;
         [SerializeField] private Button actionButton;
         [SerializeField] private TMP_Text statusText;
         [SerializeField] private TMP_Text buttonLabelText;
-        [SerializeField] private Color unlockedAccent = Color.green;
-        [SerializeField] private Color lockedAccent = new Color(0.55f, 0.58f, 0.65f);
+        [SerializeField] private Image picture;
+        [SerializeField] private GameObject lockIcon;
+        [SerializeField] private GameObject playTag;
+        [SerializeField] private GameObject star;
+        [SerializeField] private RectTransform[] clouds;
+
+        private bool isCurrent;
+
+        public GameObject FocusTarget => actionButton.gameObject;
 
         private void Awake()
         {
             if (actionButton != null)
             {
                 actionButton.onClick.AddListener(HandlePlayPressed);
-            }
-
-            // A picture of the level replaces the text placeholder.
-            Transform placeholder = transform.Find("Icon");
-            Sprite picture = Resources.Load<Sprite>("LevelPictures/Level" + levelNumber);
-            if (placeholder != null && picture != null)
-            {
-                placeholder.gameObject.SetActive(false);
-                Image image = new GameObject("Picture", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
-                image.transform.SetParent(transform, false);
-                image.sprite = picture;
-                image.raycastTarget = false;
-                image.rectTransform.anchorMin = image.rectTransform.anchorMax = image.rectTransform.pivot = new Vector2(0.5f, 1f);
-                image.rectTransform.anchoredPosition = new Vector2(0f, -76f);
-                image.rectTransform.sizeDelta = new Vector2(440f, 176f);
             }
         }
 
@@ -47,31 +38,35 @@ namespace RoadSafetyLearningGame.LevelSelect
             }
         }
 
-        public void SetState(bool playable, bool completed)
+        /// <param name="current">The stage the child should play next; it gently grows and shrinks.</param>
+        public void SetState(bool playable, bool completed, bool current)
         {
-            if (canvasGroup != null)
+            isCurrent = current;
+            picture.color = playable ? Color.white : new Color(0.5f, 0.55f, 0.65f);
+            lockIcon.SetActive(!playable);
+            playTag.SetActive(playable);
+            star.SetActive(completed);
+            foreach (RectTransform cloud in clouds)
             {
-                canvasGroup.alpha = playable ? 1f : 0.88f;
+                cloud.gameObject.SetActive(!playable);
             }
 
-            if (accentImage != null)
+            statusText.text = completed ? "Completed!" : playable ? "Ready to play" : $"Finish Stage {levelNumber - 1} first";
+            buttonLabelText.gameObject.SetActive(playable);
+            actionButton.interactable = playable;
+        }
+
+        private void Update()
+        {
+            if (isCurrent)
             {
-                accentImage.color = playable ? unlockedAccent : lockedAccent;
+                actionButton.transform.localScale = Vector3.one * (1f + 0.035f * Mathf.Sin(Time.time * 3f));
             }
 
-            if (statusText != null)
+            for (int i = 0; i < clouds.Length; i++)
             {
-                statusText.text = completed ? "Completed!" : playable ? "Ready to play" : $"Finish Level {levelNumber - 1} first";
-            }
-
-            if (buttonLabelText != null)
-            {
-                buttonLabelText.text = playable ? "PLAY" : "LOCKED";
-            }
-
-            if (actionButton != null)
-            {
-                actionButton.interactable = playable;
+                float side = i % 2 == 0 ? -1f : 1f;
+                clouds[i].anchoredPosition = new Vector2(side * 88f + 14f * Mathf.Sin(Time.time * 0.7f + i * 2f), 150f + i * 70f);
             }
         }
 

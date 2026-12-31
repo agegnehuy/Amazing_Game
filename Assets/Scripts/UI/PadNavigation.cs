@@ -140,6 +140,11 @@ namespace RoadSafetyLearningGame.UI
 
         private static Selectable FirstChoice(EventSystem events)
         {
+            if (events.firstSelectedGameObject != null && events.firstSelectedGameObject.TryGetComponent(out Selectable preferred) && IsReachable(events, preferred))
+            {
+                return preferred;
+            }
+
             Selectable best = null;
             float bestScore = float.MaxValue;
             foreach (Selectable candidate in Selectable.allSelectablesArray)
@@ -207,7 +212,8 @@ namespace RoadSafetyLearningGame.UI
             frame = new GameObject("FocusFrame", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
             frame.transform.SetParent(target.transform, false);
             frame.sprite = Resources.Load<Sprite>("UI/FocusFrame");
-            frame.type = Image.Type.Sliced;
+            // Stretched whole, the frame is a circle: right for round buttons.
+            frame.type = target.image != null && target.image.type == Image.Type.Simple ? Image.Type.Simple : Image.Type.Sliced;
             frame.raycastTarget = false;
             frame.rectTransform.anchorMin = Vector2.zero;
             frame.rectTransform.anchorMax = Vector2.one;

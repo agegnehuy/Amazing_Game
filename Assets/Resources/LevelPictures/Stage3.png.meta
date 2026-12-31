@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: dfbea5075756230a804bab356061ef0a
+guid: 530afd7bf1a4673595cbcd023009a449
 TextureImporter:
   internalIDToNameTable:
   - first:
       213: 2896207612864237387
-    second: Level3_0
+    second: Stage3_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,7 +113,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Level3_0
+      name: Stage3_0
       rect:
         serializedVersion: 2
         x: 0
@@ -148,7 +148,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Level3_0: 2896207612864237387
+      Stage3_0: 2896207612864237387
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -98,13 +98,16 @@ public static class LevelPlayTest
         settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         Gamepad pad = InputSystem.AddDevice<Gamepad>();
 
+        // A new player: only stage 1 is open.
+        PlayerPrefs.SetInt("RoadSafety_Level1Complete", 0);
+        PlayerPrefs.SetInt("RoadSafety_Level2Complete", 0);
         SceneManager.LoadScene("LevelSelect");
         for (float end = Time.time + 1f; Time.time < end;) yield return null;
         for (IEnumerator press = Press(pad, GamepadButton.DpadDown); press.MoveNext();) yield return null;
         for (IEnumerator press = Press(pad, GamepadButton.South); press.MoveNext();) yield return null;
         for (float end = Time.time + 3f; Time.time < end;) yield return null;
         level = Object.FindAnyObjectByType<TrafficLightLevelController>();
-        Check(level != null, "controller: A on the first card did not open stage 1");
+        Check(level != null, "controller: A on the map did not open stage 1");
         if (level != null)
         {
             for (IEnumerator press = Press(pad, GamepadButton.DpadRight); press.MoveNext();) yield return null;
@@ -130,6 +133,13 @@ public static class LevelPlayTest
             for (IEnumerator press = Press(pad, GamepadButton.East); press.MoveNext();) yield return null;
             for (float end = Time.time + 1f; Time.time < end;) yield return null;
             Check(SceneManager.GetActiveScene().name == "LevelSelect", "controller: B did not go back");
+            // Stage 1 is done, so the child walks to stage 2 and the controller starts there. Left then goes to stage 1.
+            for (IEnumerator press = Press(pad, GamepadButton.DpadDown); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.DpadLeft); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.DpadRight); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.South); press.MoveNext();) yield return null;
+            for (float end = Time.time + 5f; Time.time < end;) yield return null;
+            Check(SceneManager.GetActiveScene().name == "Level2_TrafficSigns", "controller: could not open stage 2 on the map");
         }
 
         InputSystem.RemoveDevice(pad);
@@ -148,9 +158,10 @@ public static class LevelPlayTest
     private static IEnumerator PlaySignPuzzle()
     {
         PlayerPrefs.SetInt("RoadSafety_Level2Complete", 0);
+        SignQuestionView previous = Object.FindAnyObjectByType<SignQuestionView>();
         SceneManager.LoadScene("Level2_TrafficSigns");
         SignQuestionView view;
-        while ((view = Object.FindAnyObjectByType<SignQuestionView>()) == null) yield return null;
+        while ((view = Object.FindAnyObjectByType<SignQuestionView>()) == null || view == previous) yield return null;
         for (int i = 0; i < SignQuestionView.Signs.Length; i++)
         {
             view.Answer((view.CorrectAnswer + 1) % 3);
