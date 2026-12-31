@@ -26,6 +26,8 @@ namespace RoadSafetyLearningGame.Splash
 
         private void Awake()
         {
+            // Phones default to 30 frames per second, which makes the traffic look jerky.
+            Application.targetFrameRate = 60;
             SetCanvasGroupAlpha(logoGroup, 0f);
             SetCanvasGroupAlpha(titleGroup, 0f);
             loadingBar?.SetProgress(0f);

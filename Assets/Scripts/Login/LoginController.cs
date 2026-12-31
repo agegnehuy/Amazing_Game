@@ -39,7 +39,11 @@ namespace RoadSafetyLearningGame.Login
             RepairInputField(childNameInput, TMP_InputField.ContentType.Standard);
             EnsureEthiopicFallbacks();
 
-            SetLanguage("English");
+            if (childNameInput != null)
+            {
+                childNameInput.text = PlayerPrefs.GetString(ChildNameKey, string.Empty);
+            }
+            SetLanguage(PlayerPrefs.GetString(LanguageKey, "English"));
             SetValidationMessage("Enter your name to start.", false);
         }
 
@@ -235,7 +239,7 @@ namespace RoadSafetyLearningGame.Login
                 startGameButton.interactable = isValid;
                 if (startGameButton.targetGraphic != null)
                 {
-                    startGameButton.targetGraphic.color = new Color32(78, 190, 0, 255);
+                    startGameButton.targetGraphic.color = isValid ? new Color32(46, 160, 40, 255) : new Color32(150, 160, 172, 255);
                 }
             }
 
@@ -278,8 +282,11 @@ namespace RoadSafetyLearningGame.Login
                 amharicSelectedIndicator.enabled = !englishSelected;
             }
 
-            SetButtonVisual(englishButton, englishSelected ? new Color32(23, 116, 217, 255) : new Color32(255, 255, 255, 255), englishSelected ? Color.white : new Color32(10, 12, 20, 255));
-            SetButtonVisual(amharicButton, englishSelected ? new Color32(255, 132, 20, 255) : new Color32(23, 116, 217, 255), Color.white);
+            Color selectedColor = new Color32(23, 116, 217, 255);
+            Color idleColor = new Color32(222, 233, 246, 255);
+            Color idleText = new Color32(9, 45, 94, 255);
+            SetButtonVisual(englishButton, englishSelected ? selectedColor : idleColor, englishSelected ? Color.white : idleText);
+            SetButtonVisual(amharicButton, englishSelected ? idleColor : selectedColor, englishSelected ? idleText : Color.white);
             SetValidationMessage(englishSelected ? "English selected." : "አማርኛ selected.", false);
             RefreshFormState();
         }

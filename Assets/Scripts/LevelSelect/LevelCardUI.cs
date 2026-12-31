@@ -32,31 +32,32 @@ namespace RoadSafetyLearningGame.LevelSelect
             }
         }
 
-        public void SetUnlocked(bool unlocked)
+        public void SetState(bool unlocked, bool built)
         {
+            bool playable = unlocked && built;
             if (canvasGroup != null)
             {
-                canvasGroup.alpha = unlocked ? 1f : 0.62f;
+                canvasGroup.alpha = playable ? 1f : 0.88f;
             }
 
             if (accentImage != null)
             {
-                accentImage.color = unlocked ? unlockedAccent : lockedAccent;
+                accentImage.color = playable ? unlockedAccent : lockedAccent;
             }
 
             if (statusText != null)
             {
-                statusText.text = unlocked ? "Unlocked" : "Locked";
+                statusText.text = !built ? "Coming soon" : unlocked ? "Ready to play" : $"Finish Level {levelNumber - 1} first";
             }
 
             if (buttonLabelText != null)
             {
-                buttonLabelText.text = unlocked ? "PLAY" : "LOCKED";
+                buttonLabelText.text = !built ? "SOON" : unlocked ? "PLAY" : "LOCKED";
             }
 
             if (actionButton != null)
             {
-                actionButton.interactable = unlocked;
+                actionButton.interactable = playable;
             }
         }
 
