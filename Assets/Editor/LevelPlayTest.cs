@@ -297,10 +297,12 @@ public static class LevelPlayTest
 
     private static IEnumerator PlayHelper(HelperGame helper, Gamepad pad)
     {
-        // Wait for a few children, stop the cars, and let them go when the zebra is empty.
+        // Wait for a few children, stop the cars, and let them go when the zebra is empty. The last child may come alone.
+        float alone = 0f;
         for (float end = Time.time + 110f; Time.time < end && !StageList.IsComplete(12);)
         {
-            bool press = helper.CarsStopped ? helper.Waiting == 0 && helper.ZebraEmpty : helper.Waiting >= 2;
+            bool press = helper.CarsStopped ? helper.Waiting == 0 && helper.ZebraEmpty : helper.Waiting >= 2 || alone > 5f;
+            alone = helper.Waiting == 1 && !helper.CarsStopped ? alone + Time.deltaTime : 0f;
             if (press)
             {
                 for (IEnumerator tap = Press(pad, GamepadButton.South); tap.MoveNext();) yield return null;
@@ -308,7 +310,7 @@ public static class LevelPlayTest
             }
             yield return null;
         }
-        Check(StageList.BestPoints(12) >= 250, "stage 12: a careful helper must earn at least 250 points");
+        Check(StageList.BestPoints(12) >= 250, $"stage 12: a careful helper must earn at least 250 points (waiting {(helper == null ? -1 : helper.Waiting)}, stopped {helper != null && helper.CarsStopped})");
     }
 
     private static IEnumerator PlayQuiz(QuizGame quiz)
