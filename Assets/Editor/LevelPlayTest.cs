@@ -12,7 +12,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
-/// <summary>Plays all nine stages automatically and checks their rules. Menu: Road Safety/Play-test Levels.</summary>
+/// <summary>Plays every stage automatically and checks their rules. Menu: Road Safety/Play-test Levels.</summary>
 public static class LevelPlayTest
 {
     private const string PendingKey = "LevelPlayTest";
@@ -93,16 +93,20 @@ public static class LevelPlayTest
         settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
         settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
 
-        // PLAYTEST_PART=new plays only stages 4 to 9; PLAYTEST_PART=old only the first three.
+        // PLAYTEST_PART=new plays stages 4 to 9, last plays 10 to 14, old the first three; leave it out for all.
         string part = System.Environment.GetEnvironmentVariable("PLAYTEST_PART");
-        if (part != "old")
+        if (part != "old" && part != "last")
         {
             CheckMazes();
             for (IEnumerator run = CheckNameAndScores(); run.MoveNext();) yield return null;
             for (IEnumerator run = CheckMapAndSound(); run.MoveNext();) yield return null;
-            for (IEnumerator run = PlayNewStages(); run.MoveNext();) yield return null;
+            for (IEnumerator run = PlayNewStages(4, 9); run.MoveNext();) yield return null;
         }
-        if (part != "new")
+        if (part != "old" && part != "new")
+        {
+            for (IEnumerator run = PlayNewStages(10, StageList.Count); run.MoveNext();) yield return null;
+        }
+        if (part != "new" && part != "last")
         {
             for (IEnumerator run = PlayFirstStages(); run.MoveNext();) yield return null;
         }
@@ -123,7 +127,7 @@ public static class LevelPlayTest
     {
         for (int seed = 0; seed < 500; seed++)
         {
-            var grid = seed % 2 == 0 ? new MazeGrid(13, 9, new[] { 6 }, new System.Random(seed)) : new MazeGrid(17, 11, new[] { 6, 12 }, new System.Random(seed));
+            var grid = seed % 3 == 2 ? new MazeGrid(21, 13, new[] { 6, 10, 16 }, new System.Random(seed)) : seed % 3 == 0 ? new MazeGrid(13, 9, new[] { 6 }, new System.Random(seed)) : new MazeGrid(17, 11, new[] { 6, 12 }, new System.Random(seed));
             int[,] steps = grid.StepsFrom(new Vector2Int(1, 1));
             for (int x = 1; x < grid.Columns; x += 2)
                 for (int y = 1; y < grid.Rows; y += 2)
@@ -184,13 +188,13 @@ public static class LevelPlayTest
         Check(!Certificate.Earned, "the certificate must wait for every stage");
     }
 
-    private static IEnumerator PlayNewStages()
+    private static IEnumerator PlayNewStages(int from, int to)
     {
         Gamepad pad = InputSystem.AddDevice<Gamepad>();
-        for (int stage = 4; stage <= 9; stage++)
+        for (int stage = from; stage <= to; stage++)
         {
             PlayerPrefs.SetInt($"RoadSafety_Level{stage}Complete", 0);
-            Check(stage == 9 || !StageList.IsUnlocked(stage + 1), $"stage {stage + 1} was open too early");
+            Check(stage == StageList.Count || !StageList.IsUnlocked(stage + 1), $"stage {stage + 1} was open too early");
             StageGame previous = Object.FindAnyObjectByType<StageGame>();
             StageList.Open(stage);
             StageGame game;
@@ -202,13 +206,17 @@ public static class LevelPlayTest
                 MazeGame maze => PlayMaze(maze, stage, pad),
                 MemoryGame memory => PlayMemory(memory),
                 SafeOrNotGame stories => PlayStories(stories),
+                OrderGame steps => PlayOrder(steps),
+                RideGame ride => PlayRide(ride, pad),
+                HelperGame helper => PlayHelper(helper, pad),
+                QuizGame quiz => PlayQuiz(quiz),
                 _ => PlayBag(pad)
             };
             while (run.MoveNext()) yield return null;
             Check(StageList.IsComplete(stage), $"stage {stage} did not finish");
             Debug.Log($"PLAYTEST stage {stage}: {StageList.BestPoints(stage)} points");
         }
-        for (int stage = 1; stage <= 3; stage++) PlayerPrefs.SetInt($"RoadSafety_Level{stage}Complete", 1);
+        for (int stage = 1; stage <= StageList.Count; stage++) PlayerPrefs.SetInt($"RoadSafety_Level{stage}Complete", 1);
         Check(Certificate.Earned, "finishing every stage must earn the certificate");
         InputSystem.RemoveDevice(pad);
     }
@@ -260,6 +268,58 @@ public static class LevelPlayTest
             for (float end = Time.time + 2.7f; Time.time < end;) yield return null;
         }
         Check(StageList.BestPoints(7) == 270, "stage 7: nine right answers must earn 270 points");
+    }
+
+    private static IEnumerator PlayOrder(OrderGame steps)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            // One wrong tap: 295 points.
+            if (i == 0) steps.Tap((steps.CorrectCard + 1) % 4);
+            steps.Tap(steps.CorrectCard);
+            for (float end = Time.time + (i % 4 == 3 ? 2.3f : 0.3f); Time.time < end;) yield return null;
+        }
+        Check(StageList.BestPoints(10) == 295, "stage 10: one wrong tap must leave 295 points");
+    }
+
+    private static IEnumerator PlayRide(RideGame ride, Gamepad pad)
+    {
+        for (float end = Time.time + 80f; Time.time < end && !StageList.IsComplete(11);)
+        {
+            int turn = ride.BestLane.CompareTo(ride.Lane);
+            Hold(pad, new Vector2Int(0, -turn));
+            for (int frame = Time.frameCount; Time.frameCount < frame + 3;) yield return null;
+            Hold(pad, Vector2Int.zero);
+            for (int frame = Time.frameCount; Time.frameCount < frame + 3;) yield return null;
+        }
+        Check(StageList.BestPoints(11) >= 200, "stage 11: a good rider must earn at least 200 points");
+    }
+
+    private static IEnumerator PlayHelper(HelperGame helper, Gamepad pad)
+    {
+        // Wait for a few children, stop the cars, and let them go when the zebra is empty.
+        for (float end = Time.time + 110f; Time.time < end && !StageList.IsComplete(12);)
+        {
+            bool press = helper.CarsStopped ? helper.Waiting == 0 && helper.ZebraEmpty : helper.Waiting >= 2;
+            if (press)
+            {
+                for (IEnumerator tap = Press(pad, GamepadButton.South); tap.MoveNext();) yield return null;
+                for (float wait = Time.time + 1.5f; Time.time < wait;) yield return null;
+            }
+            yield return null;
+        }
+        Check(StageList.BestPoints(12) >= 250, "stage 12: a careful helper must earn at least 250 points");
+    }
+
+    private static IEnumerator PlayQuiz(QuizGame quiz)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            if (i == 0) quiz.Answer((quiz.CorrectAnswer + 1) % 3);
+            quiz.Answer(quiz.CorrectAnswer);
+            for (float end = Time.time + 1.8f; Time.time < end;) yield return null;
+        }
+        Check(StageList.BestPoints(14) == 290, "stage 14: one wrong answer must leave 290 points");
     }
 
     private static IEnumerator PlayBag(Gamepad pad)

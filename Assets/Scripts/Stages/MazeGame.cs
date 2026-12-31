@@ -8,7 +8,7 @@ namespace RoadSafetyLearningGame.Stages
 {
     /// <summary>
     /// The mazes. Stage 4: collect stars on the way to school. Stage 6: find three road signs in the right order.
-    /// Stage 9: find the way home at night with a light. Roads may only be crossed while the car light is red.
+    /// Stage 9: find the way home at night with a light. Stage 13: a big town where four things must be packed first. Roads may only be crossed while the car light is red.
     /// </summary>
     public sealed class MazeGame : StageGame
     {
@@ -19,6 +19,7 @@ namespace RoadSafetyLearningGame.Stages
         private const float YellowTime = 1.6f;
         private const float RedTime = 5f;
         private const int StarCount = 5;
+        private static readonly string[] SafetyItems = { "Helmet", "Vest", "Torch", "Bag" };
 
         private sealed class Road
         {
@@ -52,6 +53,7 @@ namespace RoadSafetyLearningGame.Stages
 
         private bool SignHunt => Stage == 6;
         private bool Night => Stage == 9;
+        private bool Packing => Stage == 13;
 
         public MazeGrid Grid => grid;
         public Vector2Int Cell => cell;
@@ -71,6 +73,13 @@ namespace RoadSafetyLearningGame.Stages
                         }
                     }
                 }
+                if (Packing && pickups.Count > 0)
+                {
+                    foreach (Vector2Int square in pickups.Keys)
+                    {
+                        return square;
+                    }
+                }
                 return goal;
             }
         }
@@ -80,7 +89,7 @@ namespace RoadSafetyLearningGame.Stages
         protected override void Build()
         {
             var random = new System.Random(Random.Range(0, int.MaxValue));
-            grid = Stage == 4 ? new MazeGrid(13, 9, new[] { 6 }, random) : new MazeGrid(17, 11, new[] { 6, 12 }, random);
+            grid = Stage == 4 ? new MazeGrid(13, 9, new[] { 6 }, random) : Packing ? new MazeGrid(21, 13, new[] { 6, 10, 16 }, random) : new MazeGrid(17, 11, new[] { 6, 12 }, random);
             if (Night)
             {
                 Image night = StageKit.NewImage(Canvas, "Night", null, new Color(0.02f, 0.04f, 0.18f, 0.8f), Vector2.zero, Vector2.zero);
@@ -108,6 +117,10 @@ namespace RoadSafetyLearningGame.Stages
             if (SignHunt)
             {
                 PlaceSigns();
+            }
+            else if (Packing)
+            {
+                PlaceItems();
             }
             else
             {
@@ -232,6 +245,19 @@ namespace RoadSafetyLearningGame.Stages
             }
         }
 
+        private void PlaceItems()
+        {
+            // One thing in each part of the town.
+            int from = 1;
+            for (int i = 0; i < SafetyItems.Length; i++)
+            {
+                int to = i < grid.Roads.Length ? grid.Roads[i] - 1 : grid.Columns - 2;
+                Vector2Int square = FreeSquares(from, to)[0];
+                pickups[square] = StageKit.NewImage(board, SafetyItems[i], Resources.Load<Sprite>("Items/" + SafetyItems[i]), Color.white, At(square.x, square.y), Vector2.one * (tile * 0.95f)).gameObject;
+                from = to + 2;
+            }
+        }
+
         private void PlaceSigns()
         {
             var all = new int[SignQuestionView.Signs.Length];
@@ -259,6 +285,10 @@ namespace RoadSafetyLearningGame.Stages
             if (SignHunt)
             {
                 Say(wantedIndex < wanted.Length ? $"Find this sign: <color=#FFD51E>{SignQuestionView.Signs[wanted[wantedIndex]].meaning}</color>" : "You have all the signs. Now walk to school!");
+            }
+            else if (Packing)
+            {
+                Say(pickups.Count > 0 ? $"Find your safety things! {pickups.Count} left. Then go to school." : "You have everything. Now go to school!");
             }
             else
             {
@@ -341,11 +371,11 @@ namespace RoadSafetyLearningGame.Stages
 
         private void Arrive()
         {
-            if (cell == goal && (!SignHunt || wantedIndex == wanted.Length))
+            if (cell == goal && (!SignHunt || wantedIndex == wanted.Length) && (!Packing || pickups.Count == 0))
             {
                 rig.Cheer();
-                Score.Add(SignHunt ? 90 : 150);
-                Finish(SignHunt ? "You found every sign and crossed safely!" : Night ? $"Home safe in the dark, with {stars} of {StarCount} stars!" : $"You are at school, with {stars} of {StarCount} stars!");
+                Score.Add(SignHunt ? 90 : Packing ? 100 : 150);
+                Finish(Packing ? "Everything packed, and three roads crossed safely!" : SignHunt ? "You found every sign and crossed safely!" : Night ? $"Home safe in the dark, with {stars} of {StarCount} stars!" : $"You are at school, with {stars} of {StarCount} stars!");
                 return;
             }
 
@@ -365,6 +395,10 @@ namespace RoadSafetyLearningGame.Stages
                 Score.Add(70);
                 SayTask();
             }
+            else if (Packing)
+            {
+                Score.Add(50);
+            }
             else
             {
                 stars++;
@@ -372,6 +406,10 @@ namespace RoadSafetyLearningGame.Stages
             }
             pickups.Remove(cell);
             Destroy(pickup);
+            if (Packing)
+            {
+                SayTask();
+            }
         }
 
         private Vector2Int ReadDirection()

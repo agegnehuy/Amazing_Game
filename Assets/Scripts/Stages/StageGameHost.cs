@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace RoadSafetyLearningGame.Stages
 {
-    /// <summary>Runs stages 4 to 9 in one shared scene: it adds the game that belongs to the chosen stage.</summary>
+    /// <summary>Runs every stage from 4 on in one shared scene: it adds the game that belongs to the chosen stage.</summary>
     public sealed class StageGameHost : MonoBehaviour
     {
         [SerializeField] private Button backButton;
@@ -34,6 +34,10 @@ namespace RoadSafetyLearningGame.Stages
                 5 => gameObject.AddComponent<MemoryGame>(),
                 7 => gameObject.AddComponent<SafeOrNotGame>(),
                 8 => gameObject.AddComponent<BagGame>(),
+                10 => gameObject.AddComponent<OrderGame>(),
+                11 => gameObject.AddComponent<RideGame>(),
+                12 => gameObject.AddComponent<HelperGame>(),
+                14 => gameObject.AddComponent<QuizGame>(),
                 _ => gameObject.AddComponent<MazeGame>()
             };
             game.Begin(stage, (RectTransform)backButton.transform.parent, new StageKit(font, panelSprite, buttonSprite));

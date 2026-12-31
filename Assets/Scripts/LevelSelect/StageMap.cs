@@ -18,18 +18,20 @@ namespace RoadSafetyLearningGame.LevelSelect
         // The middle of the road painted in the StageMap pictures. Stage n is point 2n.
         private static readonly Vector2[] Road =
         {
-            new Vector2(-4100f, -60f), new Vector2(-3400f, -150f),
-            new Vector2(-2480f, -250f), new Vector2(-2170f, -60f), new Vector2(-1860f, 30f), new Vector2(-1550f, -150f),
-            new Vector2(-1240f, -230f), new Vector2(-930f, -40f), new Vector2(-620f, 20f), new Vector2(-310f, -170f),
-            new Vector2(0f, -260f), new Vector2(310f, -60f), new Vector2(620f, 40f), new Vector2(930f, -150f),
-            new Vector2(1240f, -240f), new Vector2(1550f, -40f), new Vector2(1860f, 30f), new Vector2(2170f, -130f),
-            new Vector2(2480f, -170f), new Vector2(3400f, 60f), new Vector2(4100f, 0f)
+            new Vector2(-6000f, -60f), new Vector2(-5300f, -150f), new Vector2(-4030f, -250f), new Vector2(-3720f, -60f),
+            new Vector2(-3410f, 30f), new Vector2(-3100f, -150f), new Vector2(-2790f, -230f), new Vector2(-2480f, -40f),
+            new Vector2(-2170f, 20f), new Vector2(-1860f, -170f), new Vector2(-1550f, -260f), new Vector2(-1240f, -60f),
+            new Vector2(-930f, 40f), new Vector2(-620f, -150f), new Vector2(-310f, -240f), new Vector2(0f, -40f),
+            new Vector2(310f, 30f), new Vector2(620f, -150f), new Vector2(930f, -250f), new Vector2(1240f, -60f),
+            new Vector2(1550f, 40f), new Vector2(1860f, -150f), new Vector2(2170f, -220f), new Vector2(2480f, -50f),
+            new Vector2(2790f, 30f), new Vector2(3100f, -160f), new Vector2(3410f, -250f), new Vector2(3720f, -120f),
+            new Vector2(4030f, -60f), new Vector2(5300f, 60f), new Vector2(6000f, 0f)
         };
 
         // Where the child was when the map was last open, so finishing a stage shows the walk to the next one.
         private static int lastStage;
 
-        private readonly RectTransform[] skyClouds = new RectTransform[7];
+        private readonly RectTransform[] skyClouds = new RectTransform[10];
         private RectTransform rect;
         private RectTransform child;
         private ScrollRect scroll;
@@ -67,7 +69,7 @@ namespace RoadSafetyLearningGame.LevelSelect
 
             for (int i = 0; i < skyClouds.Length; i++)
             {
-                Image cloud = StageKit.NewImage(transform, "SkyCloud", Resources.Load<Sprite>("LevelPictures/Cloud"), new Color(1f, 1f, 1f, 0.6f), new Vector2(-3000f + i * 1000f, i % 2 == 0 ? 430f : 480f), new Vector2(300f, 140f));
+                Image cloud = StageKit.NewImage(transform, "SkyCloud", Resources.Load<Sprite>("LevelPictures/Cloud"), new Color(1f, 1f, 1f, 0.6f), new Vector2(-4600f + i * 1000f, i % 2 == 0 ? 430f : 480f), new Vector2(300f, 140f));
                 skyClouds[i] = cloud.rectTransform;
             }
 

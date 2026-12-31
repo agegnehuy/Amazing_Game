@@ -104,6 +104,9 @@ namespace RoadSafetyLearningGame.Level1
         /// <summary>Only the child being played is heard walking.</summary>
         public bool FootstepSounds { get; set; }
 
+        /// <summary>For a child who rides instead of walks.</summary>
+        public bool StandStill { get; set; }
+
         private const float ThighLength = 146f;
         private const float ShinLength = 182f;
 
@@ -186,7 +189,7 @@ namespace RoadSafetyLearningGame.Level1
             {
                 UI.GameAudio.Step();
             }
-            walkWeight = Mathf.MoveTowards(walkWeight, moved > 0.05f ? 1f : 0f, dt * 5f);
+            walkWeight = Mathf.MoveTowards(walkWeight, moved > 0.05f && !StandStill ? 1f : 0f, dt * 5f);
             idleTime += dt;
 
             Vector2 offset = new Vector2(Shake(dt), Hop(dt) + Mathf.Sin(idleTime * 2.4f) * (1f - walkWeight) * 1.1f);

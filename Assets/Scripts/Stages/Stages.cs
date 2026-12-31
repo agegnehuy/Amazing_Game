@@ -19,12 +19,17 @@ namespace RoadSafetyLearningGame.Stages
             ("FIND THE SIGNS MAZE", GamesScene),
             ("SAFE OR NOT SAFE?", GamesScene),
             ("PACK YOUR SAFETY BAG", GamesScene),
-            ("NIGHT MAZE", GamesScene)
+            ("NIGHT MAZE", GamesScene),
+            ("STEP BY STEP", GamesScene),
+            ("SCOOTER RIDE", GamesScene),
+            ("TRAFFIC HELPER", GamesScene),
+            ("BIG TOWN MAZE", GamesScene),
+            ("ROAD SAFETY HERO", GamesScene)
         };
 
         public static int Count => All.Length;
 
-        /// <summary>The stage being played. Stages 4 to 9 share one scene, which reads this.</summary>
+        /// <summary>The stage being played. Stages from 4 on share one scene, which reads this.</summary>
         public static int Current { get; private set; } = 4;
 
         public static int TotalPoints

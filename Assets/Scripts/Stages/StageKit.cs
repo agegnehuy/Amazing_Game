@@ -190,4 +190,16 @@ namespace RoadSafetyLearningGame.Stages
             target.anchoredPosition = home;
         }
     }
+
+    public static class RectTransformExtensions
+    {
+        /// <summary>Puts a new object under a parent with a size and scale.</summary>
+        public static RectTransform Under(this RectTransform rect, Transform parent, Vector2 size, Vector3 scale)
+        {
+            rect.SetParent(parent, false);
+            rect.sizeDelta = size;
+            rect.localScale = scale;
+            return rect;
+        }
+    }
 }
