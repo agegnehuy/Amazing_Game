@@ -5,6 +5,8 @@ using RoadSafetyLearningGame.Level1;
 using RoadSafetyLearningGame.Signs;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
 /// <summary>Plays all three levels automatically and checks their rules. Menu: Road Safety/Play-test Levels.</summary>
@@ -78,12 +80,69 @@ public static class LevelPlayTest
 
         for (IEnumerator watch = WatchTraffic(60f); watch.MoveNext();) yield return null;
 
+        for (IEnumerator pad = PlayWithController(); pad.MoveNext();) yield return null;
         for (IEnumerator signs = PlaySignPuzzle(); signs.MoveNext();) yield return null;
         for (IEnumerator challenge = PlayChallenge(); challenge.MoveNext();) yield return null;
 
         for (int i = 1; i <= 3; i++) PlayerPrefs.SetInt($"RoadSafety_Level{i}Complete", complete[i]);
         PlayerPrefs.SetString("RoadSafety_SelectedCharacter", character);
         PlayerPrefs.Save();
+    }
+
+    private static IEnumerator PlayWithController()
+    {
+        InputSettings settings = InputSystem.settings;
+        InputSettings.BackgroundBehavior background = settings.backgroundBehavior;
+        InputSettings.EditorInputBehaviorInPlayMode editorInput = settings.editorInputBehaviorInPlayMode;
+        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+
+        SceneManager.LoadScene("LevelSelect");
+        for (float end = Time.time + 1f; Time.time < end;) yield return null;
+        for (IEnumerator press = Press(pad, GamepadButton.DpadDown); press.MoveNext();) yield return null;
+        for (IEnumerator press = Press(pad, GamepadButton.South); press.MoveNext();) yield return null;
+        for (float end = Time.time + 3f; Time.time < end;) yield return null;
+        level = Object.FindAnyObjectByType<TrafficLightLevelController>();
+        Check(level != null, "controller: A on the first card did not open stage 1");
+        if (level != null)
+        {
+            for (IEnumerator press = Press(pad, GamepadButton.DpadRight); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.DpadRight); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.South); press.MoveNext();) yield return null;
+            Check(level.GameplayStarted && PlayerPrefs.GetString("RoadSafety_SelectedCharacter") == "Girl", "controller: could not choose the girl");
+            for (int lane = 0; lane < 2; lane++)
+            {
+                for (float end = Time.time + 40f; Time.time < end && (lane == 0 ? level.NearLight : level.FarLight) != TrafficLightLevelController.LightColor.Red;) yield return null;
+                Set("acceptInputAfter", 0f);
+                if (lane == 1) Set("centerInputArmed", true);
+                for (IEnumerator press = Press(pad, GamepadButton.South); press.MoveNext();) yield return null;
+                for (float end = Time.time + 3f; Time.time < end;) yield return null;
+            }
+            Check(level.GameEnded, "controller: A did not cross the road");
+            for (float end = Time.time + 3f; Time.time < end;) yield return null;
+            // Right from PLAY AGAIN is NEXT STAGE.
+            for (IEnumerator press = Press(pad, GamepadButton.DpadRight); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.DpadRight); press.MoveNext();) yield return null;
+            for (IEnumerator press = Press(pad, GamepadButton.South); press.MoveNext();) yield return null;
+            for (float end = Time.time + 3f; Time.time < end;) yield return null;
+            Check(SceneManager.GetActiveScene().name == "Level2_TrafficSigns", "controller: NEXT STAGE did not open stage 2");
+            for (IEnumerator press = Press(pad, GamepadButton.East); press.MoveNext();) yield return null;
+            for (float end = Time.time + 1f; Time.time < end;) yield return null;
+            Check(SceneManager.GetActiveScene().name == "LevelSelect", "controller: B did not go back");
+        }
+
+        InputSystem.RemoveDevice(pad);
+        settings.backgroundBehavior = background;
+        settings.editorInputBehaviorInPlayMode = editorInput;
+    }
+
+    private static IEnumerator Press(Gamepad pad, GamepadButton button)
+    {
+        InputSystem.QueueStateEvent(pad, new GamepadState(button));
+        for (int frame = Time.frameCount; Time.frameCount < frame + 3;) yield return null;
+        InputSystem.QueueStateEvent(pad, new GamepadState());
+        for (int frame = Time.frameCount; Time.frameCount < frame + 3;) yield return null;
     }
 
     private static IEnumerator PlaySignPuzzle()

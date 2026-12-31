@@ -34,6 +34,7 @@ namespace RoadSafetyLearningGame.Signs
 
             view = SignQuestionView.Create(backButton.transform.parent, panelSprite, buttonSprite, font, new Vector2(0f, -10f));
             AskNext();
+            UI.StageIntro.Show(backButton.transform.parent, font, panelSprite, 2, "TRAFFIC SIGN PUZZLE");
         }
 
         private void AskNext()
@@ -59,7 +60,7 @@ namespace RoadSafetyLearningGame.Signs
             PlayerPrefs.Save();
             int stars = mistakes <= 1 ? 3 : mistakes <= 4 ? 2 : 1;
             view.ShowResult("GREAT JOB!", "You know your road signs!", stars,
-                ("NEXT LEVEL", () => SceneManager.LoadScene("Level3_SafeRoadChallenge")),
+                ("NEXT STAGE", () => SceneManager.LoadScene("Level3_SafeRoadChallenge")),
                 ("PLAY AGAIN", () => SceneManager.LoadScene(SceneManager.GetActiveScene().name)));
         }
     }

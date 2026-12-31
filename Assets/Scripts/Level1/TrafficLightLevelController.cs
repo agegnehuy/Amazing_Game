@@ -106,6 +106,9 @@ namespace RoadSafetyLearningGame.Level1
         private RectTransform[] laneBeingCrossed;
         private RectTransform environment;
         private RectTransform backButton;
+        private Image crossButton;
+        private TMP_Text crossLabel;
+        private bool nextStageReady;
         private RectTransform island;
         private CharacterRig playerRig;
         private CharacterRig friendRig;
@@ -191,6 +194,8 @@ namespace RoadSafetyLearningGame.Level1
         {
             if (!replaySameCharacter)
             {
+                UI.StageIntro.Show(transform, resultMessage.font, resultPanel.GetComponent<Image>().sprite,
+                    eveningChallenge ? 3 : 1, eveningChallenge ? "SAFE ROAD CHALLENGE" : "TRAFFIC LIGHT CROSSING");
                 return;
             }
 
@@ -310,6 +315,24 @@ namespace RoadSafetyLearningGame.Level1
 
             banner.gameObject.SetActive(false);
 
+            // Shows when it is safe. It needs no click handler: a tap anywhere on the street also means "cross".
+            Button cross = Instantiate(levelSelectButton, transform);
+            cross.name = "CrossButton";
+            cross.interactable = false;
+            ColorBlock crossColors = cross.colors;
+            crossColors.disabledColor = Color.white;
+            cross.colors = crossColors;
+            crossButton = cross.image;
+            crossLabel = cross.GetComponentInChildren<TMP_Text>();
+            crossLabel.fontSize = 44f;
+            RectTransform crossRect = (RectTransform)cross.transform;
+            // Bottom left: the near traffic light stands on the right.
+            crossRect.anchorMin = crossRect.anchorMax = crossRect.pivot = Vector2.zero;
+            crossRect.sizeDelta = new Vector2(270f, 130f);
+            crossRect.anchoredPosition = new Vector2(36f, 36f);
+            cross.gameObject.AddComponent<UI.SafeAreaOffset>();
+            cross.gameObject.SetActive(false);
+
             // Keep both popups above the HUD.
             characterChoiceOverlay.SetAsLastSibling();
             resultPanel.SetAsLastSibling();
@@ -325,11 +348,15 @@ namespace RoadSafetyLearningGame.Level1
             if (crossing)
             {
                 hintText.text = "Keep walking.\nStay on the zebra crossing!";
+                crossButton.gameObject.SetActive(false);
                 return;
             }
 
             bool red = (waitingAtCenter ? farLightState : nearLightState) == LightColor.Red;
             string lane = waitingAtCenter ? "FAR" : "NEAR";
+            crossButton.gameObject.SetActive(true);
+            crossButton.color = red ? new Color(0.18f, 0.63f, 0.16f) : new Color(0.55f, 0.6f, 0.67f);
+            crossLabel.text = red ? "CROSS" : "WAIT";
             hintText.text = red
                 ? $"The {lane} LANE light is <color=#FF6B6B>RED</color>.\nCars stop. Tap to cross!"
                 : $"STOP! Watch the {lane} LANE light.\nWait until it is <color=#FF6B6B>RED</color>.";
@@ -598,15 +625,16 @@ namespace RoadSafetyLearningGame.Level1
             Wire(boyButton, SelectBoy);
             Wire(girlButton, SelectGirl);
             Wire(retryButton, Retry);
-            Wire(levelSelectButton, LevelSelect);
+            Wire(levelSelectButton, LeaveLevel);
         }
 
         private void OnDisable()
         {
+            UI.PadNavigation.GameplayActive = false;
             Unwire(boyButton, SelectBoy);
             Unwire(girlButton, SelectGirl);
             Unwire(retryButton, Retry);
-            Unwire(levelSelectButton, LevelSelect);
+            Unwire(levelSelectButton, LeaveLevel);
         }
 
         private void Update()
@@ -647,7 +675,7 @@ namespace RoadSafetyLearningGame.Level1
                 LockPlayerToWaitingArea();
             }
 
-            if (!crossing && Time.unscaledTime >= acceptInputAfter && PointerPressed() && !PointerOverBackButton())
+            if (!crossing && Time.unscaledTime >= acceptInputAfter && ((PointerPressed() && !PointerOverBackButton()) || UI.PadNavigation.CrossPressed))
             {
                 if (waitingAtCenter)
                 {
@@ -717,6 +745,7 @@ namespace RoadSafetyLearningGame.Level1
             PlayerPrefs.Save();
 
             gameplayStarted = true;
+            UI.PadNavigation.GameplayActive = true;
             if (hintText != null)
             {
                 hintText.transform.parent.gameObject.SetActive(true);
@@ -1243,6 +1272,8 @@ namespace RoadSafetyLearningGame.Level1
 
             PlayerPrefs.SetInt(Level1CompleteKey, 1);
             PlayerPrefs.Save();
+            nextStageReady = true;
+            levelSelectButton.GetComponentInChildren<TMP_Text>().text = "NEXT STAGE";
             EndRound("GREAT JOB!", "You stopped in the middle, checked the second light, and crossed safely!", true);
         }
 
@@ -1270,7 +1301,9 @@ namespace RoadSafetyLearningGame.Level1
             if (hintText != null)
             {
                 hintText.transform.parent.gameObject.SetActive(false);
+                crossButton.gameObject.SetActive(false);
             }
+            UI.PadNavigation.GameplayActive = false;
         }
 
         // Lets the child see what happened before the message covers the road.
@@ -1345,6 +1378,18 @@ namespace RoadSafetyLearningGame.Level1
         {
             replaySameCharacter = true;
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
+        private void LeaveLevel()
+        {
+            if (nextStageReady)
+            {
+                SceneManager.LoadScene("Level2_TrafficSigns");
+            }
+            else
+            {
+                LevelSelect();
+            }
         }
 
         public void LevelSelect()
