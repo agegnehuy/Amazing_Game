@@ -81,7 +81,7 @@ namespace RoadSafetyLearningGame.Level1
         [SerializeField] private float bottomSidewalkY = -405f;
         [SerializeField] private float roadEntryY = -275f;
         [SerializeField] private float centerRefugeY = -90f;
-        [SerializeField, Min(0.5f)] private float crossingDuration = 3.4f;
+        [SerializeField, Min(0.5f)] private float crossingDuration = 4.6f;
 
         [Header("Result Modal")]
         [SerializeField] private RectTransform resultPanel;
@@ -218,18 +218,18 @@ namespace RoadSafetyLearningGame.Level1
             return item;
         }
 
-        private CharacterRig AddFarCharacter(string art, RectTransform road, float x)
+        private CharacterRig AddFarCharacter(string art, RectTransform road, float x, CharacterRig.View view)
         {
             RectTransform root = new GameObject(art, typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(transform, false);
             AddBehindRoad(root, road, new Vector2(x, StandingY(FarSidewalkFeetY + 4f, 285f, FarPlayerScale, BoyBottomPaddingRatio)), new Vector2(205f, 285f));
             root.localScale = Vector3.one * FarPlayerScale;
-            return CharacterRig.Create(root, art);
+            return CharacterRig.Create(root, art, view);
         }
 
         private void AddPedestrian(string art, RectTransform road, float from, float to, float speed)
         {
-            AddFarCharacter(art, road, Random.Range(from, to)).gameObject.AddComponent<Pedestrian>().Configure(from, to, speed);
+            AddFarCharacter(art, road, Random.Range(from, to), CharacterRig.View.Side).gameObject.AddComponent<Pedestrian>().Configure(from, to, speed);
         }
 
         private void EnsureHud()
@@ -642,9 +642,9 @@ namespace RoadSafetyLearningGame.Level1
             playerGameplaySiblingIndex = selectedPlayer.GetSiblingIndex();
             selectedPlayer.anchoredPosition = new Vector2(0f, bottomSidewalkY);
             selectedPlayer.localScale = Vector3.one;
-            playerRig = CharacterRig.Create(selectedPlayer, value);
+            playerRig = CharacterRig.Create(selectedPlayer, value, CharacterRig.View.Back, CharacterRig.View.Front);
             // The other child waits as a friend across the road.
-            friendRig = AddFarCharacter(value == "Boy" ? "Girl" : "Boy", nearLaneSpawn.parent.parent as RectTransform, 125f);
+            friendRig = AddFarCharacter(value == "Boy" ? "Girl" : "Boy", nearLaneSpawn.parent.parent as RectTransform, 125f, CharacterRig.View.Front);
             SetActive(selectedPlayer, true);
             SetActive(other, false);
             SetActive(characterChoiceOverlay, false);
@@ -1090,7 +1090,8 @@ namespace RoadSafetyLearningGame.Level1
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
-                float eased = t * t * (3f - 2f * t);
+                // Ease in and out, but keep a steady walking pace in between.
+                float eased = Mathf.Lerp(t, t * t * (3f - 2f * t), 0.5f);
                 float y = Mathf.Lerp(startY, endY, eased);
                 float scale = Mathf.Lerp(startScale, endScale, eased);
                 selectedPlayer.localScale = Vector3.one * scale;

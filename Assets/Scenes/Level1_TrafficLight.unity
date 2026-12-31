@@ -4985,7 +4985,7 @@ MonoBehaviour:
   bottomSidewalkY: -405
   roadEntryY: -275
   topSidewalkY: 150
-  crossingDuration: 3.4
+  crossingDuration: 4.6
   resultPanel: {fileID: 1373442018}
   resultTitle: {fileID: 739631233}
   resultMessage: {fileID: 1564303006}

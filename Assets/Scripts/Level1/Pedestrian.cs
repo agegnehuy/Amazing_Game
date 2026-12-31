@@ -41,6 +41,9 @@ namespace RoadSafetyLearningGame.Level1
                 return;
             }
 
+            // The art faces left; mirror it to walk right.
+            rect.localScale = new Vector3(remaining > 0f ? -rect.localScale.y : rect.localScale.y, rect.localScale.y, 1f);
+
             // Ease in from a stop and out before the target.
             float target = Mathf.Min(maxSpeed, Mathf.Abs(remaining) * 1.5f + 4f);
             speed = Mathf.MoveTowards(speed, target, Time.deltaTime * 80f);

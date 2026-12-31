@@ -71,7 +71,7 @@ public static class Level1PlayTest
         for (IEnumerator load = Load(1); load.MoveNext();) yield return null;
         for (float end = Time.time + 1f; Time.time < end;) yield return null;
         Tap("TryCross");
-        for (float end = Time.time + 2f; Time.time < end;) yield return null;
+        for (float end = Time.time + 3f; Time.time < end;) yield return null;
         Check(level.GameEnded, "crossing on green must end in an accident");
 
         for (IEnumerator watch = WatchTraffic(60f); watch.MoveNext();) yield return null;
@@ -99,7 +99,7 @@ public static class Level1PlayTest
         for (IEnumerator load = Load(phase); load.MoveNext();) yield return null;
         for (float end = Time.time + tapAt; Time.time < end;) yield return null;
         Tap("TryCross");
-        for (float end = Time.time + 2f; Time.time < end;) yield return null;
+        for (float end = Time.time + 3f; Time.time < end;) yield return null;
         Check(!level.GameEnded, $"{label}: safe first crossing was punished");
         if (level.GameEnded) yield break;
 
@@ -112,7 +112,7 @@ public static class Level1PlayTest
             yield return null;
         }
         Tap("TryCrossSecondLane");
-        for (float end = Time.time + 2f; Time.time < end;) yield return null;
+        for (float end = Time.time + 3f; Time.time < end;) yield return null;
         Check(level.GameEnded && PlayerPrefs.GetInt("RoadSafety_Level1Complete", 0) == 1, $"{label}: did not finish");
         PlayerPrefs.SetInt("RoadSafety_Level1Complete", 0);
     }
