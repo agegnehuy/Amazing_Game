@@ -26,7 +26,7 @@ namespace RoadSafetyLearningGame.MainMenu
             {
                 if (footerText != null)
                 {
-                    footerText.text = "Level select is coming soon. <color=#FFD51E>Practice safety now.</color>";
+                    footerText.text = "The stage map could not be opened.";
                 }
 
                 return;

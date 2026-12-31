@@ -1,4 +1,3 @@
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,7 +8,9 @@ namespace RoadSafetyLearningGame.MainMenu
         private const string SoundEnabledKey = "SoundEnabled";
 
         [SerializeField] private Button soundButton;
-        [SerializeField] private TMP_Text iconText;
+        [SerializeField] private Image icon;
+        [SerializeField] private Sprite soundOnSprite;
+        [SerializeField] private Sprite soundOffSprite;
 
         private bool soundEnabled = true;
 
@@ -44,9 +45,9 @@ namespace RoadSafetyLearningGame.MainMenu
         {
             AudioListener.volume = soundEnabled ? 1f : 0f;
 
-            if (iconText != null)
+            if (icon != null)
             {
-                iconText.text = soundEnabled ? "SOUND" : "MUTE";
+                icon.sprite = soundEnabled ? soundOnSprite : soundOffSprite;
             }
         }
     }

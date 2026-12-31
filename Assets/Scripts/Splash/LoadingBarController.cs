@@ -7,7 +7,7 @@ namespace RoadSafetyLearningGame.Splash
     {
         [SerializeField] private Image fillImage;
 
-        public float Progress => fillImage != null ? fillImage.fillAmount : 0f;
+        public float Progress { get; private set; }
 
         private void Reset()
         {
@@ -27,7 +27,11 @@ namespace RoadSafetyLearningGame.Splash
                 return;
             }
 
-            fillImage.fillAmount = Mathf.Clamp01(progress);
+            Progress = Mathf.Clamp01(progress);
+            // Growing the shape keeps its round ends; it never gets shorter than one full circle.
+            RectTransform fill = fillImage.rectTransform;
+            RectTransform bar = (RectTransform)fill.parent;
+            fill.anchorMax = new Vector2(Mathf.Lerp(bar.rect.height / bar.rect.width, 1f, Progress), 1f);
         }
     }
 }
