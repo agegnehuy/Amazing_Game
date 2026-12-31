@@ -113,7 +113,7 @@ namespace RoadSafetyLearningGame.LevelSelect
                 return;
             }
 
-            levelCards[index].SetState(unlocked, Application.CanStreamedLevelBeLoaded(levelSceneNames[index]));
+            levelCards[index].SetState(unlocked, PlayerPrefs.GetInt($"RoadSafety_Level{index + 1}Complete", 0) == 1);
         }
     }
 }

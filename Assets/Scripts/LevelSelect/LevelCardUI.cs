@@ -22,6 +22,21 @@ namespace RoadSafetyLearningGame.LevelSelect
             {
                 actionButton.onClick.AddListener(HandlePlayPressed);
             }
+
+            // A picture of the level replaces the text placeholder.
+            Transform placeholder = transform.Find("Icon");
+            Sprite picture = Resources.Load<Sprite>("LevelPictures/Level" + levelNumber);
+            if (placeholder != null && picture != null)
+            {
+                placeholder.gameObject.SetActive(false);
+                Image image = new GameObject("Picture", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+                image.transform.SetParent(transform, false);
+                image.sprite = picture;
+                image.raycastTarget = false;
+                image.rectTransform.anchorMin = image.rectTransform.anchorMax = image.rectTransform.pivot = new Vector2(0.5f, 1f);
+                image.rectTransform.anchoredPosition = new Vector2(0f, -76f);
+                image.rectTransform.sizeDelta = new Vector2(440f, 176f);
+            }
         }
 
         private void OnDestroy()
@@ -32,9 +47,8 @@ namespace RoadSafetyLearningGame.LevelSelect
             }
         }
 
-        public void SetState(bool unlocked, bool built)
+        public void SetState(bool playable, bool completed)
         {
-            bool playable = unlocked && built;
             if (canvasGroup != null)
             {
                 canvasGroup.alpha = playable ? 1f : 0.88f;
@@ -47,12 +61,12 @@ namespace RoadSafetyLearningGame.LevelSelect
 
             if (statusText != null)
             {
-                statusText.text = !built ? "Coming soon" : unlocked ? "Ready to play" : $"Finish Level {levelNumber - 1} first";
+                statusText.text = completed ? "Completed!" : playable ? "Ready to play" : $"Finish Level {levelNumber - 1} first";
             }
 
             if (buttonLabelText != null)
             {
-                buttonLabelText.text = !built ? "SOON" : unlocked ? "PLAY" : "LOCKED";
+                buttonLabelText.text = playable ? "PLAY" : "LOCKED";
             }
 
             if (actionButton != null)

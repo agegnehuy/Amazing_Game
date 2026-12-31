@@ -2,19 +2,20 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using RoadSafetyLearningGame.Level1;
+using RoadSafetyLearningGame.Signs;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>Plays Level 1 automatically and checks its rules. Menu: Road Safety/Play-test Level 1.</summary>
-public static class Level1PlayTest
+/// <summary>Plays all three levels automatically and checks their rules. Menu: Road Safety/Play-test Levels.</summary>
+public static class LevelPlayTest
 {
-    private const string PendingKey = "Level1PlayTest";
+    private const string PendingKey = "LevelPlayTest";
     private static readonly List<string> Failures = new List<string>();
     private static IEnumerator routine;
     private static TrafficLightLevelController level;
 
-    [MenuItem("Road Safety/Play-test Level 1")]
+    [MenuItem("Road Safety/Play-test Levels")]
     public static void Run()
     {
         SessionState.SetBool(PendingKey, true);
@@ -59,7 +60,8 @@ public static class Level1PlayTest
     private static IEnumerator PlayAll()
     {
         // The test must not unlock levels or change the child's saved choices.
-        int complete = PlayerPrefs.GetInt("RoadSafety_Level1Complete", 0);
+        var complete = new int[4];
+        for (int i = 1; i <= 3; i++) complete[i] = PlayerPrefs.GetInt($"RoadSafety_Level{i}Complete", 0);
         string character = PlayerPrefs.GetString("RoadSafety_SelectedCharacter", "");
         Time.captureDeltaTime = 1f / 30f;
 
@@ -76,9 +78,56 @@ public static class Level1PlayTest
 
         for (IEnumerator watch = WatchTraffic(60f); watch.MoveNext();) yield return null;
 
-        PlayerPrefs.SetInt("RoadSafety_Level1Complete", complete);
+        for (IEnumerator signs = PlaySignPuzzle(); signs.MoveNext();) yield return null;
+        for (IEnumerator challenge = PlayChallenge(); challenge.MoveNext();) yield return null;
+
+        for (int i = 1; i <= 3; i++) PlayerPrefs.SetInt($"RoadSafety_Level{i}Complete", complete[i]);
         PlayerPrefs.SetString("RoadSafety_SelectedCharacter", character);
         PlayerPrefs.Save();
+    }
+
+    private static IEnumerator PlaySignPuzzle()
+    {
+        PlayerPrefs.SetInt("RoadSafety_Level2Complete", 0);
+        SceneManager.LoadScene("Level2_TrafficSigns");
+        SignQuestionView view;
+        while ((view = Object.FindAnyObjectByType<SignQuestionView>()) == null) yield return null;
+        for (int i = 0; i < SignQuestionView.Signs.Length; i++)
+        {
+            view.Answer((view.CorrectAnswer + 1) % 3);
+            Check(PlayerPrefs.GetInt("RoadSafety_Level2Complete", 0) == 0, "Level 2 finished on a wrong answer");
+            view.Answer(view.CorrectAnswer);
+            for (float end = Time.time + 2f; Time.time < end;) yield return null;
+        }
+        Check(PlayerPrefs.GetInt("RoadSafety_Level2Complete", 0) == 1, "Level 2 did not finish after every sign");
+    }
+
+    private static IEnumerator PlayChallenge()
+    {
+        PlayerPrefs.SetInt("RoadSafety_Level3Complete", 0);
+        for (int round = 1; round <= 3; round++)
+        {
+            Check(PlayerPrefs.GetInt("RoadSafety_Level3Complete", 0) == 0, "Level 3 finished too early");
+            TrafficLightLevelController previous = level;
+            if (round == 1) SceneManager.LoadScene("Level3_SafeRoadChallenge");
+            else level.Retry();
+            while ((level = Object.FindAnyObjectByType<TrafficLightLevelController>()) == null || level == previous) yield return null;
+            for (int frame = Time.frameCount; Time.frameCount < frame + 2;) yield return null;
+            level.SelectBoy();
+            SignQuestionView view = Object.FindAnyObjectByType<SignQuestionView>();
+            Check(view != null && !level.GameplayStarted, "Level 3 must ask about a sign first");
+            view.Answer(view.CorrectAnswer);
+            for (float end = Time.time + 2f; Time.time < end;) yield return null;
+            Check(level.GameplayStarted, "Level 3 did not start after the sign");
+            for (float end = Time.time + 40f; Time.time < end && level.NearLight != TrafficLightLevelController.LightColor.Red;) yield return null;
+            Tap("TryCross");
+            for (float end = Time.time + 3f; Time.time < end;) yield return null;
+            for (float end = Time.time + 40f; Time.time < end && level.FarLight != TrafficLightLevelController.LightColor.Red;) yield return null;
+            Tap("TryCrossSecondLane");
+            for (float end = Time.time + 3f; Time.time < end;) yield return null;
+            Check(level.GameEnded, $"Level 3 round {round} did not finish");
+        }
+        Check(PlayerPrefs.GetInt("RoadSafety_Level3Complete", 0) == 1, "Level 3 did not finish after three rounds");
     }
 
     private static IEnumerator Load(int phase)
@@ -138,7 +187,13 @@ public static class Level1PlayTest
                 }
                 RectTransform rect = (RectTransform)car.transform;
                 float x = rect.anchoredPosition.x;
-                if (lastX.TryGetValue(car, out float before) && Mathf.Abs(x - before) > allowed) jumps++;
+                if (lastX.TryGetValue(car, out float before) && Mathf.Abs(x - before) > allowed)
+                {
+                    Debug.Log($"PLAYTEST {car.name} moved from {before:F0} to {x:F0} in one frame");
+                    // A car that has just left may re-enter from the other end in the same frame; both ends are off-screen.
+                    if (Mathf.Abs(before) > 1380f && Mathf.Abs(x) > 1380f && before * x < 0f) finished++;
+                    else jumps++;
+                }
                 lastX[car] = x;
 
                 bool near = rect.parent.name == "LowerRightMovingLane";
