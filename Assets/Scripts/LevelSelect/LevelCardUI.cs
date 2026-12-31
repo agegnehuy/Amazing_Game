@@ -1,3 +1,4 @@
+using RoadSafetyLearningGame.Stages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,9 +8,10 @@ namespace RoadSafetyLearningGame.LevelSelect
     /// <summary>One stage on the town map: a round picture button with a name sign below the road.</summary>
     public sealed class LevelCardUI : MonoBehaviour
     {
-        [SerializeField] private int levelNumber = 1;
         [SerializeField] private LevelSelectController controller;
         [SerializeField] private Button actionButton;
+        [SerializeField] private TMP_Text numberText;
+        [SerializeField] private TMP_Text titleText;
         [SerializeField] private TMP_Text statusText;
         [SerializeField] private TMP_Text buttonLabelText;
         [SerializeField] private Image picture;
@@ -18,42 +20,52 @@ namespace RoadSafetyLearningGame.LevelSelect
         [SerializeField] private GameObject star;
         [SerializeField] private RectTransform[] clouds;
 
+        private int stage;
         private bool isCurrent;
 
-        public GameObject FocusTarget => actionButton.gameObject;
+        public Button ActionButton => actionButton;
 
         private void Awake()
         {
-            if (actionButton != null)
-            {
-                actionButton.onClick.AddListener(HandlePlayPressed);
-            }
-        }
-
-        private void OnDestroy()
-        {
-            if (actionButton != null)
-            {
-                actionButton.onClick.RemoveListener(HandlePlayPressed);
-            }
+            actionButton.onClick.AddListener(() => controller.PlayLevel(stage));
         }
 
         /// <param name="current">The stage the child should play next; it gently grows and shrinks.</param>
-        public void SetState(bool playable, bool completed, bool current)
+        public void Setup(int stageNumber, bool current)
         {
+            stage = stageNumber;
             isCurrent = current;
+            bool playable = StageList.IsUnlocked(stage);
+            bool completed = StageList.IsComplete(stage);
+            int points = StageList.BestPoints(stage);
+
+            name = $"Level{stage}Card";
+            numberText.text = $"STAGE {stage}";
+            titleText.text = StageList.All[stage - 1].title;
+            picture.sprite = Resources.Load<Sprite>($"LevelPictures/Stage{stage}");
             picture.color = playable ? Color.white : new Color(0.5f, 0.55f, 0.65f);
             lockIcon.SetActive(!playable);
             playTag.SetActive(playable);
-            star.SetActive(completed);
             foreach (RectTransform cloud in clouds)
             {
                 cloud.gameObject.SetActive(!playable);
             }
 
-            statusText.text = completed ? "Completed!" : playable ? "Ready to play" : $"Finish Stage {levelNumber - 1} first";
+            // Stages finished before there were points say so and invite another try.
+            statusText.text = !playable ? $"Finish Stage {stage - 1} first" : !completed ? "Ready to play" : points == 0 ? "Play again for points!" : $"{points} points";
             buttonLabelText.gameObject.SetActive(playable);
             actionButton.interactable = playable;
+
+            star.SetActive(false);
+            for (int i = 0; completed && i < 3; i++)
+            {
+                GameObject shown = Instantiate(star, star.transform.parent);
+                RectTransform rect = (RectTransform)shown.transform;
+                rect.anchoredPosition = new Vector2((i - 1) * 78f, i == 1 ? 332f : 306f);
+                rect.localScale = Vector3.one * 0.85f;
+                shown.GetComponent<Image>().color = i < StageList.StarsFor(points) ? StageKit.Gold : new Color(1f, 1f, 1f, 0.55f);
+                shown.SetActive(true);
+            }
         }
 
         private void Update()
@@ -67,14 +79,6 @@ namespace RoadSafetyLearningGame.LevelSelect
             {
                 float side = i % 2 == 0 ? -1f : 1f;
                 clouds[i].anchoredPosition = new Vector2(side * 88f + 14f * Mathf.Sin(Time.time * 0.7f + i * 2f), 150f + i * 70f);
-            }
-        }
-
-        private void HandlePlayPressed()
-        {
-            if (controller != null)
-            {
-                controller.PlayLevel(levelNumber);
             }
         }
     }

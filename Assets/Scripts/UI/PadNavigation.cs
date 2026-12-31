@@ -24,6 +24,25 @@ namespace RoadSafetyLearningGame.UI
         /// <summary>The "cross the road" button on a controller or keyboard.</summary>
         public static bool CrossPressed => ConfirmPressed || (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame);
 
+        /// <summary>The direction held on the arrows, D-pad or stick right now, for stages where the child walks.</summary>
+        public static Vector2 HeldDirection
+        {
+            get
+            {
+                Vector2 held = Vector2.zero;
+                if (Gamepad.current != null)
+                {
+                    held = Gamepad.current.leftStick.ReadValue() + Gamepad.current.dpad.ReadValue();
+                }
+                Keyboard keys = Keyboard.current;
+                if (keys != null)
+                {
+                    held += new Vector2(keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue(), keys.upArrowKey.ReadValue() - keys.downArrowKey.ReadValue());
+                }
+                return held.magnitude < 0.5f ? Vector2.zero : held;
+            }
+        }
+
         private static bool ConfirmPressed
         {
             get

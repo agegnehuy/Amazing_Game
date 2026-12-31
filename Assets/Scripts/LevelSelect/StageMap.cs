@@ -1,29 +1,42 @@
 using System;
 using RoadSafetyLearningGame.Level1;
+using RoadSafetyLearningGame.Stages;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace RoadSafetyLearningGame.LevelSelect
 {
-    /// <summary>The town map behind the stages. The chosen child stands at a stage and walks along the road to the next one.</summary>
+    /// <summary>
+    /// The long town map behind the stages. Drag, swipe or use the mouse wheel to scroll it. The chosen child
+    /// stands at a stage and walks along the road to the next one, and the map follows.
+    /// </summary>
     public sealed class StageMap : MonoBehaviour
     {
-        private const float WalkSpeed = 300f;
+        private const float WalkSpeed = 340f;
         private const float ChildScale = 0.62f;
 
-        // The middle of the road painted in StageMap.png. Stages 1, 2 and 3 are points 2, 4 and 6.
+        // The middle of the road painted in the StageMap pictures. Stage n is point 2n.
         private static readonly Vector2[] Road =
         {
-            new Vector2(-1700f, -60f), new Vector2(-1300f, -150f), new Vector2(-620f, -250f), new Vector2(-310f, -60f), new Vector2(0f, 30f),
-            new Vector2(310f, -150f), new Vector2(620f, 40f), new Vector2(1300f, 190f), new Vector2(1700f, 150f)
+            new Vector2(-4100f, -60f), new Vector2(-3400f, -150f),
+            new Vector2(-2480f, -250f), new Vector2(-2170f, -60f), new Vector2(-1860f, 30f), new Vector2(-1550f, -150f),
+            new Vector2(-1240f, -230f), new Vector2(-930f, -40f), new Vector2(-620f, 20f), new Vector2(-310f, -170f),
+            new Vector2(0f, -260f), new Vector2(310f, -60f), new Vector2(620f, 40f), new Vector2(930f, -150f),
+            new Vector2(1240f, -240f), new Vector2(1550f, -40f), new Vector2(1860f, 30f), new Vector2(2170f, -130f),
+            new Vector2(2480f, -170f), new Vector2(3400f, 60f), new Vector2(4100f, 0f)
         };
 
         // Where the child was when the map was last open, so finishing a stage shows the walk to the next one.
         private static int lastStage;
 
+        private readonly RectTransform[] skyClouds = new RectTransform[7];
         private RectTransform rect;
         private RectTransform child;
+        private ScrollRect scroll;
         private float place;
         private float target;
+        // The place on the map to bring to the middle.
+        private float? scrollGoal;
         private Action onArrived;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -31,6 +44,10 @@ namespace RoadSafetyLearningGame.LevelSelect
         {
             lastStage = 0;
         }
+
+        public static Vector2 StagePoint(int stage) => Road[stage * 2];
+
+        private bool Walking => !Mathf.Approximately(place, target);
 
         /// <summary>Puts the child on the map and lets it walk to the stage that comes next.</summary>
         public void Open(int currentStage)
@@ -47,6 +64,23 @@ namespace RoadSafetyLearningGame.LevelSelect
             child.localScale = new Vector3(-ChildScale, ChildScale, 1f);
             MoveChild();
             CharacterRig.Create(child, art, CharacterRig.View.Side);
+
+            for (int i = 0; i < skyClouds.Length; i++)
+            {
+                Image cloud = StageKit.NewImage(transform, "SkyCloud", Resources.Load<Sprite>("LevelPictures/Cloud"), new Color(1f, 1f, 1f, 0.6f), new Vector2(-3000f + i * 1000f, i % 2 == 0 ? 430f : 480f), new Vector2(300f, 140f));
+                skyClouds[i] = cloud.rectTransform;
+            }
+
+            scroll = transform.parent.gameObject.AddComponent<ScrollRect>();
+            scroll.vertical = false;
+            scroll.content = rect;
+            scroll.viewport = (RectTransform)transform.parent;
+            scroll.scrollSensitivity = 60f;
+            scroll.elasticity = 0.12f;
+            FitHeight();
+            Canvas.ForceUpdateCanvases();
+            SetScroll(ScrollFor(PointAt(place).x));
+            scrollGoal = PointAt(target).x;
         }
 
         /// <summary>Walks to a stage first. A second press while walking goes there at once.</summary>
@@ -54,34 +88,80 @@ namespace RoadSafetyLearningGame.LevelSelect
         {
             lastStage = stage;
             bool hurry = onArrived != null || Mathf.Approximately(place, stage * 2f);
+            // From far away the child starts one stage before, so nobody has to wait for a long walk.
+            place = Mathf.Clamp(place, stage * 2f - 2f, stage * 2f + 2f);
             target = stage * 2f;
             onArrived = arrived;
+            MoveChild();
             if (hurry)
             {
                 Arrive();
             }
         }
 
+        public void ScrollTo(int stage) => scrollGoal = StagePoint(stage).x;
+
         private void Update()
         {
-            // The art covers every screen up to 21:9 at its own size; anything beyond that enlarges it.
-            Vector2 canvas = ((RectTransform)rect.parent).rect.size;
-            rect.localScale = Vector3.one * Mathf.Max(1f, canvas.x / rect.rect.width, canvas.y / rect.rect.height);
-
-            if (Mathf.Approximately(place, target))
+            FitHeight();
+            for (int i = 0; i < skyClouds.Length; i++)
             {
-                return;
+                Vector2 position = skyClouds[i].anchoredPosition + new Vector2((12f + 4f * i) * Time.deltaTime, 0f);
+                skyClouds[i].anchoredPosition = position.x > rect.rect.width * 0.5f + 200f ? new Vector2(-position.x, position.y) : position;
             }
 
+            // The child's own hand always wins over the automatic scrolling.
+            if (Input.GetMouseButton(0) || Input.mouseScrollDelta != Vector2.zero)
+            {
+                scrollGoal = null;
+            }
+            if (Walking)
+            {
+                Walk();
+            }
+            if (scrollGoal.HasValue)
+            {
+                float goal = ScrollFor(scrollGoal.Value);
+                float now = Mathf.Lerp(rect.anchoredPosition.x, goal, 1f - Mathf.Exp(-6f * Time.deltaTime));
+                SetScroll(now);
+                if (Mathf.Abs(now - goal) < 1f)
+                {
+                    scrollGoal = null;
+                }
+            }
+        }
+
+        private void Walk()
+        {
             float unitsPerPoint = Vector2.Distance(PointAt(place + 0.01f), PointAt(place - 0.01f)) / 0.02f;
             place = Mathf.MoveTowards(place, target, WalkSpeed * Time.deltaTime / unitsPerPoint);
             // The art faces left.
             child.localScale = new Vector3(target > place ? -ChildScale : ChildScale, ChildScale, 1f);
             MoveChild();
-            if (Mathf.Approximately(place, target) && onArrived != null)
+            if (!Walking && onArrived != null)
             {
                 Arrive();
             }
+        }
+
+        // The pictures are taller than every normal screen; an even taller one enlarges the map.
+        private void FitHeight()
+        {
+            rect.localScale = Vector3.one * Mathf.Max(1f, ((RectTransform)rect.parent).rect.height / rect.rect.height);
+        }
+
+        // The map position that shows a point in the middle, without going past the ends of the map.
+        private float ScrollFor(float x)
+        {
+            float scale = rect.localScale.x;
+            float room = Mathf.Max(0f, (rect.rect.width * scale - ((RectTransform)rect.parent).rect.width) * 0.5f);
+            return Mathf.Clamp(-x * scale, -room, room);
+        }
+
+        private void SetScroll(float x)
+        {
+            scroll.velocity = Vector2.zero;
+            rect.anchoredPosition = new Vector2(x, rect.anchoredPosition.y);
         }
 
         private void Arrive()
@@ -97,7 +177,7 @@ namespace RoadSafetyLearningGame.LevelSelect
             child.anchoredPosition = PointAt(place) + new Vector2(0f, 88f * ChildScale - 22f);
         }
 
-        // Catmull-Rom curve, the same one the picture was painted with.
+        // Catmull-Rom curve, the same one the pictures were painted with.
         private static Vector2 PointAt(float at)
         {
             int i = Mathf.Clamp((int)at, 1, Road.Length - 3);

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using RoadSafetyLearningGame.Stages;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -7,129 +9,81 @@ namespace RoadSafetyLearningGame.LevelSelect
 {
     public sealed class LevelSelectController : MonoBehaviour
     {
-        private const string Level1CompleteKey = "RoadSafety_Level1Complete";
-        private const string Level2CompleteKey = "RoadSafety_Level2Complete";
-
         [SerializeField] private string mainMenuSceneName = "MainMenu";
         [SerializeField] private Button backButton;
-        [SerializeField] private LevelCardUI[] levelCards;
+        [Tooltip("The first stage on the map. The other stages are copies of it.")]
+        [SerializeField] private LevelCardUI firstCard;
         [SerializeField] private StageMap map;
+        [SerializeField] private Sprite panelSprite;
 
-        private readonly string[] levelSceneNames =
-        {
-            "Level1_TrafficLight",
-            "Level2_TrafficSigns",
-            "Level3_SafeRoadChallenge"
-        };
+        private readonly List<LevelCardUI> cards = new List<LevelCardUI>();
+        private GameObject lastFocus;
 
         private void Awake()
         {
-            if (backButton == null)
-            {
-                GameObject backButtonObject = GameObject.Find("BackButton");
-                if (backButtonObject != null)
-                {
-                    backButton = backButtonObject.GetComponent<Button>();
-                }
-            }
-
-            if (backButton != null)
-            {
-                backButton.onClick.RemoveListener(BackToMainMenu);
-                backButton.onClick.AddListener(BackToMainMenu);
-            }
-        }
-
-        private void OnDestroy()
-        {
-            if (backButton != null)
-            {
-                backButton.onClick.RemoveListener(BackToMainMenu);
-            }
+            backButton.onClick.AddListener(BackToMainMenu);
         }
 
         private void Start()
         {
-            RefreshCards();
             int current = CurrentStage();
+            cards.Add(firstCard);
+            for (int stage = 2; stage <= StageList.Count; stage++)
+            {
+                cards.Add(Instantiate(firstCard, firstCard.transform.parent));
+            }
+            for (int stage = 1; stage <= StageList.Count; stage++)
+            {
+                LevelCardUI card = cards[stage - 1];
+                card.Setup(stage, stage == current);
+                ((RectTransform)card.transform).anchoredPosition = StageMap.StagePoint(stage);
+            }
+
             map.Open(current);
-            EventSystem.current.firstSelectedGameObject = levelCards[current - 1].FocusTarget;
+            EventSystem.current.firstSelectedGameObject = cards[current - 1].ActionButton.gameObject;
+            var font = backButton.GetComponentInChildren<TMPro.TMP_Text>().font;
+            ScoreBadge.Create(backButton.transform.parent, new StageKit(font, panelSprite, panelSprite), StageList.TotalPoints);
+        }
+
+        private void Update()
+        {
+            // Bring the stage chosen with a controller or the keyboard to the middle.
+            GameObject focus = EventSystem.current.currentSelectedGameObject;
+            if (focus == lastFocus)
+            {
+                return;
+            }
+
+            lastFocus = focus;
+            int index = cards.FindIndex(card => card.ActionButton.gameObject == focus);
+            if (index >= 0)
+            {
+                map.ScrollTo(index + 1);
+            }
         }
 
         // The first open stage that is not finished, or the last one when all are done.
-        private int CurrentStage()
+        private static int CurrentStage()
         {
             int stage = 1;
-            while (stage < levelCards.Length && IsLevelUnlocked(stage + 1))
+            while (stage < StageList.Count && StageList.IsUnlocked(stage + 1))
             {
                 stage++;
             }
             return stage;
         }
 
-        public void RefreshCards()
+        public void PlayLevel(int stage)
         {
-            if (levelCards == null)
+            if (StageList.IsUnlocked(stage))
             {
-                return;
+                map.WalkTo(stage, () => StageList.Open(stage));
             }
-
-            bool level1Complete = PlayerPrefs.GetInt(Level1CompleteKey, 0) == 1;
-            bool level2Complete = PlayerPrefs.GetInt(Level2CompleteKey, 0) == 1;
-
-            ConfigureCard(0, true);
-            ConfigureCard(1, level1Complete);
-            ConfigureCard(2, level2Complete);
-        }
-
-        public void PlayLevel(int levelNumber)
-        {
-            int index = levelNumber - 1;
-            if (index < 0 || index >= levelSceneNames.Length || !IsLevelUnlocked(levelNumber))
-            {
-                return;
-            }
-
-            string sceneName = levelSceneNames[index];
-            if (!Application.CanStreamedLevelBeLoaded(sceneName))
-            {
-                Debug.Log($"{sceneName} is not created yet.");
-                return;
-            }
-
-            map.WalkTo(levelNumber, () => SceneManager.LoadScene(sceneName));
         }
 
         public void BackToMainMenu()
         {
-            if (!Application.CanStreamedLevelBeLoaded(mainMenuSceneName))
-            {
-                Debug.LogWarning($"{mainMenuSceneName} is not in build settings.");
-                return;
-            }
-
             SceneManager.LoadScene(mainMenuSceneName);
-        }
-
-        private bool IsLevelUnlocked(int levelNumber)
-        {
-            return levelNumber switch
-            {
-                1 => true,
-                2 => PlayerPrefs.GetInt(Level1CompleteKey, 0) == 1,
-                3 => PlayerPrefs.GetInt(Level2CompleteKey, 0) == 1,
-                _ => false
-            };
-        }
-
-        private void ConfigureCard(int index, bool unlocked)
-        {
-            if (index >= levelCards.Length || levelCards[index] == null)
-            {
-                return;
-            }
-
-            levelCards[index].SetState(unlocked, PlayerPrefs.GetInt($"RoadSafety_Level{index + 1}Complete", 0) == 1, index + 1 == CurrentStage());
         }
     }
 }

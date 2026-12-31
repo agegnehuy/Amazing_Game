@@ -1,3 +1,4 @@
+using RoadSafetyLearningGame.Stages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -8,8 +9,6 @@ namespace RoadSafetyLearningGame.Signs
     /// <summary>Level 2: name every road sign. Fewer mistakes earn more stars.</summary>
     public sealed class SignPuzzleController : MonoBehaviour
     {
-        private const string Level2CompleteKey = "RoadSafety_Level2Complete";
-
         [SerializeField] private Button backButton;
         [SerializeField] private Sprite panelSprite;
         [SerializeField] private Sprite buttonSprite;
@@ -18,7 +17,8 @@ namespace RoadSafetyLearningGame.Signs
         private SignQuestionView view;
         private int[] order;
         private int current;
-        private int mistakes;
+        private StageKit kit;
+        private ScoreBadge score;
 
         private void Start()
         {
@@ -32,16 +32,19 @@ namespace RoadSafetyLearningGame.Signs
                 order[j] = i;
             }
 
-            view = SignQuestionView.Create(backButton.transform.parent, panelSprite, buttonSprite, font, new Vector2(0f, -10f));
+            kit = new StageKit(font, panelSprite, buttonSprite);
+            score = ScoreBadge.Create(backButton.transform.parent, kit, 0);
+            view = SignQuestionView.Create(backButton.transform.parent, kit, new Vector2(0f, -10f));
             AskNext();
-            UI.StageIntro.Show(backButton.transform.parent, font, panelSprite, 2, "TRAFFIC SIGN PUZZLE");
+            UI.StageIntro.Show(backButton.transform.parent, font, panelSprite, 2);
         }
 
         private void AskNext()
         {
             view.Ask(order[current], $"SIGN {current + 1} OF {order.Length}", wrongTries =>
             {
-                mistakes += wrongTries;
+                // 8 signs at 30 points and 60 for the whole set make 300.
+                score.Add(Mathf.Max(10, 30 - 10 * wrongTries));
                 current++;
                 if (current < order.Length)
                 {
@@ -56,12 +59,8 @@ namespace RoadSafetyLearningGame.Signs
 
         private void Finish()
         {
-            PlayerPrefs.SetInt(Level2CompleteKey, 1);
-            PlayerPrefs.Save();
-            int stars = mistakes <= 1 ? 3 : mistakes <= 4 ? 2 : 1;
-            view.ShowResult("GREAT JOB!", "You know your road signs!", stars,
-                ("NEXT STAGE", () => SceneManager.LoadScene("Level3_SafeRoadChallenge")),
-                ("PLAY AGAIN", () => SceneManager.LoadScene(SceneManager.GetActiveScene().name)));
+            score.Add(60);
+            kit.ShowResult(this, backButton.transform.parent, 2, score.Points, "You know your road signs!");
         }
     }
 }

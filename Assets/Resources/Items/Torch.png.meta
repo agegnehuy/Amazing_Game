@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 4ffcbfe09324ff1b504171da67ff3d96
+guid: 43d64c719e50adfedc550ef4d97b2cf4
 TextureImporter:
   internalIDToNameTable:
   - first:
       213: 2896207612864237387
-    second: StageMap_0
+    second: Torch_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,7 +113,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: StageMap_0
+      name: Torch_0
       rect:
         serializedVersion: 2
         x: 0
@@ -148,7 +148,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      StageMap_0: 2896207612864237387
+      Torch_0: 2896207612864237387
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -1,16 +1,15 @@
 using System.Collections;
+using RoadSafetyLearningGame.Stages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace RoadSafetyLearningGame.UI
 {
-    /// <summary>Opens a stage with its number, name and three progress dots, then fades away.</summary>
+    /// <summary>Opens a stage with its number, name and progress dots, then fades away.</summary>
     public sealed class StageIntro : MonoBehaviour
     {
-        private const int StageCount = 3;
-
-        public static void Show(Transform canvas, TMP_FontAsset font, Sprite roundSprite, int stage, string stageName)
+        public static void Show(Transform canvas, TMP_FontAsset font, Sprite roundSprite, int stage)
         {
             Image cover = NewImage(canvas, "StageIntro", null, new Color(0.035f, 0.14f, 0.32f, 1f), Vector2.zero, Vector2.zero);
             cover.rectTransform.anchorMin = Vector2.zero;
@@ -18,11 +17,11 @@ namespace RoadSafetyLearningGame.UI
             // Nothing behind the title can be pressed until it is gone.
             cover.raycastTarget = true;
             NewText(cover.transform, font, $"STAGE {stage}", 110f, new Color(1f, 0.8f, 0.13f), 90f);
-            NewText(cover.transform, font, stageName, 54f, Color.white, -20f);
-            for (int i = 1; i <= StageCount; i++)
+            NewText(cover.transform, font, StageList.All[stage - 1].title, 54f, Color.white, -20f);
+            for (int i = 1; i <= StageList.Count; i++)
             {
                 Color color = i < stage ? new Color(0.25f, 0.78f, 0.35f) : i == stage ? new Color(1f, 0.8f, 0.13f) : new Color(1f, 1f, 1f, 0.25f);
-                NewImage(cover.transform, "Dot", roundSprite, color, new Vector2((i - 2) * 90f, -130f), Vector2.one * (i == stage ? 50f : 36f)).type = Image.Type.Sliced;
+                NewImage(cover.transform, "Dot", roundSprite, color, new Vector2((i - (StageList.Count + 1) * 0.5f) * 78f, -130f), Vector2.one * (i == stage ? 50f : 36f)).type = Image.Type.Sliced;
             }
             cover.gameObject.AddComponent<StageIntro>();
         }

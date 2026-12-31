@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using RoadSafetyLearningGame.Signs;
+using RoadSafetyLearningGame.Stages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -20,8 +21,6 @@ namespace RoadSafetyLearningGame.Level1
         }
 
         private const string SelectedCharacterKey = "RoadSafety_SelectedCharacter";
-        private const string Level1CompleteKey = "RoadSafety_Level1Complete";
-        private const string Level3CompleteKey = "RoadSafety_Level3Complete";
         private const int ChallengeRounds = 3;
         private static readonly Color EveningTint = new Color(0.62f, 0.62f, 0.86f, 1f);
         private const string LastStartingLightKey = "RoadSafety_Level1LastStartingLight";
@@ -42,6 +41,9 @@ namespace RoadSafetyLearningGame.Level1
         private static bool replaySameCharacter;
         // Level 3 only: safe crossings so far.
         private static int roundsDone;
+        // Points kept from the rounds before this one, and accidents since the stage was opened.
+        private static int pointsBefore;
+        private static int accidents;
         // The character PNGs have different transparent gaps below their shoes.
         // These measured ratios let the visible feet land on the waiting island.
         private const float BoyBottomPaddingRatio = 288f / 1536f;
@@ -109,6 +111,8 @@ namespace RoadSafetyLearningGame.Level1
         private Image crossButton;
         private TMP_Text crossLabel;
         private bool nextStageReady;
+        private StageKit kit;
+        private ScoreBadge score;
         private RectTransform island;
         private CharacterRig playerRig;
         private CharacterRig friendRig;
@@ -149,7 +153,7 @@ namespace RoadSafetyLearningGame.Level1
         {
             if (!replaySameCharacter)
             {
-                roundsDone = 0;
+                ResetProgress();
             }
             if (eveningChallenge)
             {
@@ -177,6 +181,15 @@ namespace RoadSafetyLearningGame.Level1
             TintForEvening(island);
         }
 
+        private int Stage => eveningChallenge ? 3 : 1;
+
+        private static void ResetProgress()
+        {
+            roundsDone = 0;
+            pointsBefore = 0;
+            accidents = 0;
+        }
+
         private void TintForEvening(Transform root)
         {
             if (!eveningChallenge || root == null)
@@ -194,8 +207,7 @@ namespace RoadSafetyLearningGame.Level1
         {
             if (!replaySameCharacter)
             {
-                UI.StageIntro.Show(transform, resultMessage.font, resultPanel.GetComponent<Image>().sprite,
-                    eveningChallenge ? 3 : 1, eveningChallenge ? "SAFE ROAD CHALLENGE" : "TRAFFIC LIGHT CROSSING");
+                UI.StageIntro.Show(transform, resultMessage.font, resultPanel.GetComponent<Image>().sprite, Stage);
                 return;
             }
 
@@ -314,6 +326,8 @@ namespace RoadSafetyLearningGame.Level1
             back.gameObject.AddComponent<UI.SafeAreaOffset>();
 
             banner.gameObject.SetActive(false);
+            kit = new StageKit(resultMessage.font, panel.sprite, retryButton.image.sprite);
+            score = ScoreBadge.Create(transform, kit, pointsBefore);
 
             // Shows when it is safe. It needs no click handler: a tap anywhere on the street also means "cross".
             Button cross = Instantiate(levelSelectButton, transform);
@@ -706,9 +720,11 @@ namespace RoadSafetyLearningGame.Level1
             }
 
             SetActive(characterChoiceOverlay, false);
-            signQuestion = SignQuestionView.Create(transform, resultPanel.GetComponent<Image>().sprite, retryButton.image.sprite, resultMessage.font, new Vector2(0f, -20f));
-            signQuestion.Ask(Random.Range(0, SignQuestionView.Signs.Length), $"ROUND {roundsDone + 1} OF {ChallengeRounds}", _ =>
+            signQuestion = SignQuestionView.Create(transform, kit, new Vector2(0f, -20f));
+            signQuestion.Ask(Random.Range(0, SignQuestionView.Signs.Length), $"ROUND {roundsDone + 1} OF {ChallengeRounds}", wrongTries =>
             {
+                // A round is worth 100 points: 40 for the sign and 30 for each lane.
+                score.Add(Mathf.Max(10, 40 - 15 * wrongTries));
                 signSolved = true;
                 Destroy(signQuestion.gameObject);
                 onSolved();
@@ -1097,6 +1113,7 @@ namespace RoadSafetyLearningGame.Level1
             AttachPlayerToWaitingAnchor();
             crossing = false;
             waitingAtCenter = true;
+            score.Add(eveningChallenge ? 30 : 100);
             centerInputArmed = false;
             crossingRoutine = null;
             acceptInputAfter = Time.unscaledTime + 1f;
@@ -1248,14 +1265,19 @@ namespace RoadSafetyLearningGame.Level1
                 return;
             }
 
+            // The round starts again, so the points earned in it are lost too.
+            accidents++;
+            pointsBefore = Mathf.Max(0, pointsBefore - 30);
             EndRound("ACCIDENT!", "That was dangerous.\nCheck each lane and cross only when its light is RED.", false);
         }
 
         private void CompleteCrossing()
         {
+            score.Add(eveningChallenge ? 30 : Mathf.Max(50, 200 - 50 * accidents));
             if (eveningChallenge)
             {
                 roundsDone++;
+                pointsBefore = score.Points;
                 if (roundsDone < ChallengeRounds)
                 {
                     retryButton.GetComponentInChildren<TMP_Text>().text = "NEXT ROUND";
@@ -1263,18 +1285,23 @@ namespace RoadSafetyLearningGame.Level1
                     return;
                 }
 
-                roundsDone = 0;
-                PlayerPrefs.SetInt(Level3CompleteKey, 1);
-                PlayerPrefs.Save();
-                EndRound("ROAD SAFETY HERO!", "You know the signs and you cross safely, even in the evening!", true);
+                FinishStage("ROAD SAFETY HERO!", "You cross safely, even in the evening!");
                 return;
             }
 
-            PlayerPrefs.SetInt(Level1CompleteKey, 1);
-            PlayerPrefs.Save();
+            FinishStage("GREAT JOB!", "You checked both lights and crossed safely!");
+        }
+
+        private void FinishStage(string title, string message)
+        {
+            bool newBest = StageList.Finish(Stage, score.Points);
             nextStageReady = true;
             levelSelectButton.GetComponentInChildren<TMP_Text>().text = "NEXT STAGE";
-            EndRound("GREAT JOB!", "You stopped in the middle, checked the second light, and crossed safely!", true);
+            // Make room for the stars between the title and the message.
+            resultPanel.sizeDelta += new Vector2(0f, 150f);
+            resultMessage.rectTransform.anchoredPosition += new Vector2(0f, -65f);
+            ResetProgress();
+            EndRound(title, $"<size=130%>{StageKit.ScoreLine(score.Points, newBest, Stage)}</size>\n{message}", true);
         }
 
         private void EndRound(string title, string message, bool success)
@@ -1323,6 +1350,10 @@ namespace RoadSafetyLearningGame.Level1
             yield return new WaitForSeconds(success ? 1.5f : 0.7f);
             resultPanel.SetAsLastSibling();
             SetActive(resultPanel, true);
+            if (nextStageReady)
+            {
+                StageKit.AddStars(this, resultPanel, StageList.StarsFor(score.Points), new Vector2(0f, 95f), 130f);
+            }
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.3f)
             {
                 // Ease out with a small overshoot.
@@ -1384,7 +1415,7 @@ namespace RoadSafetyLearningGame.Level1
         {
             if (nextStageReady)
             {
-                SceneManager.LoadScene("Level2_TrafficSigns");
+                StageList.OpenNext(Stage);
             }
             else
             {

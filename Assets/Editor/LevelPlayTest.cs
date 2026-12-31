@@ -3,13 +3,15 @@ using System.Collections.Generic;
 using System.Reflection;
 using RoadSafetyLearningGame.Level1;
 using RoadSafetyLearningGame.Signs;
+using RoadSafetyLearningGame.Splash;
+using RoadSafetyLearningGame.Stages;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
-/// <summary>Plays all three levels automatically and checks their rules. Menu: Road Safety/Play-test Levels.</summary>
+/// <summary>Plays all nine stages automatically and checks their rules. Menu: Road Safety/Play-test Levels.</summary>
 public static class LevelPlayTest
 {
     private const string PendingKey = "LevelPlayTest";
@@ -32,6 +34,7 @@ public static class LevelPlayTest
             if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(PendingKey, false)) return;
             SessionState.SetBool(PendingKey, false);
             Failures.Clear();
+            Application.logMessageReceived += CatchException;
             routine = PlayAll();
             EditorApplication.update += Tick;
         };
@@ -52,6 +55,7 @@ public static class LevelPlayTest
 
         if (running) return;
         EditorApplication.update -= Tick;
+        Application.logMessageReceived -= CatchException;
         Time.captureDeltaTime = 0f;
         foreach (string failure in Failures) Debug.LogError("PLAYTEST FAIL " + failure);
         Debug.Log(Failures.Count == 0 ? "PLAYTEST PASSED" : "PLAYTEST FAILED");
@@ -59,14 +63,199 @@ public static class LevelPlayTest
         else EditorApplication.ExitPlaymode();
     }
 
+    private static void CatchException(string message, string stack, LogType type)
+    {
+        // The editor's own search index can fail in batch mode; that is not the game.
+        Check(type != LogType.Exception || stack.Contains("UnityEditor.Search"), $"exception: {message}\n{stack}");
+    }
+
     private static IEnumerator PlayAll()
     {
         // The test must not unlock levels or change the child's saved choices.
-        var complete = new int[4];
-        for (int i = 1; i <= 3; i++) complete[i] = PlayerPrefs.GetInt($"RoadSafety_Level{i}Complete", 0);
+        int count = StageList.Count;
+        var complete = new int[count + 1];
+        var points = new int[count + 1];
+        for (int i = 1; i <= count; i++)
+        {
+            complete[i] = PlayerPrefs.GetInt($"RoadSafety_Level{i}Complete", 0);
+            points[i] = StageList.BestPoints(i);
+            PlayerPrefs.SetInt($"RoadSafety_Level{i}Points", 0);
+        }
+        string childName = PlayerPrefs.GetString("ChildName", "");
         string character = PlayerPrefs.GetString("RoadSafety_SelectedCharacter", "");
         Time.captureDeltaTime = 1f / 30f;
 
+        // The virtual controller must work while the editor window is in the background.
+        InputSettings settings = InputSystem.settings;
+        InputSettings.BackgroundBehavior background = settings.backgroundBehavior;
+        InputSettings.EditorInputBehaviorInPlayMode editorInput = settings.editorInputBehaviorInPlayMode;
+        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+
+        // PLAYTEST_PART=new plays only stages 4 to 9; PLAYTEST_PART=old only the first three.
+        string part = System.Environment.GetEnvironmentVariable("PLAYTEST_PART");
+        if (part != "old")
+        {
+            CheckMazes();
+            for (IEnumerator run = CheckNameAndScores(); run.MoveNext();) yield return null;
+            for (IEnumerator run = PlayNewStages(); run.MoveNext();) yield return null;
+        }
+        if (part != "new")
+        {
+            for (IEnumerator run = PlayFirstStages(); run.MoveNext();) yield return null;
+        }
+
+        settings.backgroundBehavior = background;
+        settings.editorInputBehaviorInPlayMode = editorInput;
+        for (int i = 1; i <= count; i++)
+        {
+            PlayerPrefs.SetInt($"RoadSafety_Level{i}Complete", complete[i]);
+            PlayerPrefs.SetInt($"RoadSafety_Level{i}Points", points[i]);
+        }
+        PlayerPrefs.SetString("RoadSafety_SelectedCharacter", character);
+        PlayerPrefs.SetString("ChildName", childName);
+        PlayerPrefs.Save();
+    }
+
+    private static void CheckMazes()
+    {
+        for (int seed = 0; seed < 500; seed++)
+        {
+            var grid = seed % 2 == 0 ? new MazeGrid(13, 9, new[] { 6 }, new System.Random(seed)) : new MazeGrid(17, 11, new[] { 6, 12 }, new System.Random(seed));
+            int[,] steps = grid.StepsFrom(new Vector2Int(1, 1));
+            for (int x = 1; x < grid.Columns; x += 2)
+                for (int y = 1; y < grid.Rows; y += 2)
+                    Check(steps[x, y] >= 0, $"maze {seed}: a square cannot be reached");
+            for (int i = 0; i < grid.Roads.Length; i++)
+            {
+                int openings = 0;
+                for (int y = 0; y < grid.Rows; y++) if (grid.IsOpen(new Vector2Int(grid.Roads[i], y))) openings++;
+                Check(openings == 1, $"maze {seed}: a road needs exactly one zebra crossing");
+                Check(grid.TryGetLightSquare(i, out _), $"maze {seed}: no place for the traffic light");
+            }
+        }
+    }
+
+    private static IEnumerator CheckNameAndScores()
+    {
+        foreach (string name in new[] { "", "Test" })
+        {
+            PlayerPrefs.SetString("ChildName", name);
+            SceneManager.LoadScene("SplashScreen");
+            for (float end = Time.time + 6f; Time.time < end;) yield return null;
+            Check(SceneManager.GetActiveScene().name == (name == "" ? "LoginScene" : "MainMenu"), $"splash opened the wrong screen for the name '{name}'");
+        }
+
+        int before = StageList.TotalPoints;
+        Check(StageList.Finish(9, 200) && !StageList.Finish(9, 100) && StageList.BestPoints(9) == 200, "a worse try must not lower the best score");
+        Check(StageList.TotalPoints == before + 200, "the total must count the best score once");
+        PlayerPrefs.SetInt("RoadSafety_Level9Points", 0);
+        PlayerPrefs.SetInt("RoadSafety_Level9Complete", 0);
+    }
+
+    private static IEnumerator PlayNewStages()
+    {
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+        for (int stage = 4; stage <= 9; stage++)
+        {
+            PlayerPrefs.SetInt($"RoadSafety_Level{stage}Complete", 0);
+            Check(stage == 9 || !StageList.IsUnlocked(stage + 1), $"stage {stage + 1} was open too early");
+            StageGame previous = Object.FindAnyObjectByType<StageGame>();
+            StageList.Open(stage);
+            StageGame game;
+            while ((game = Object.FindAnyObjectByType<StageGame>()) == null || game == previous) yield return null;
+            for (float end = Time.time + 2.2f; Time.time < end;) yield return null;
+
+            IEnumerator run = game switch
+            {
+                MazeGame maze => PlayMaze(maze, stage, pad),
+                MemoryGame memory => PlayMemory(memory),
+                SafeOrNotGame stories => PlayStories(stories),
+                _ => PlayBag(pad)
+            };
+            while (run.MoveNext()) yield return null;
+            Check(StageList.IsComplete(stage), $"stage {stage} did not finish");
+            Debug.Log($"PLAYTEST stage {stage}: {StageList.BestPoints(stage)} points");
+        }
+        InputSystem.RemoveDevice(pad);
+    }
+
+    private static IEnumerator PlayMaze(MazeGame maze, int stage, Gamepad pad)
+    {
+        int waits = 0;
+        for (float end = Time.time + 120f; Time.time < end && !StageList.IsComplete(stage);)
+        {
+            // Walk along the shortest way to the target, like a child who knows the maze.
+            int[,] steps = maze.Grid.StepsFrom(maze.Target);
+            Vector2Int best = Vector2Int.zero;
+            foreach (Vector2Int side in MazeGrid.Sides)
+            {
+                Vector2Int square = maze.Cell + side;
+                if (maze.Grid.IsOpen(square) && steps[square.x, square.y] < steps[maze.Cell.x, maze.Cell.y]) best = side;
+            }
+            int road = (maze.Cell + best).x;
+            bool blocked = maze.Grid.RoadAt(road) >= 0 && maze.Grid.RoadAt(maze.Cell.x) < 0 && !maze.CarsStopped(road);
+            // The first time, push against the light to see that it holds the child back.
+            if (blocked) waits++;
+            Hold(pad, blocked && waits > 5 ? Vector2Int.zero : best);
+            Vector2Int before = maze.Cell;
+            yield return null;
+            Check(!blocked || maze.Cell == before || maze.Grid.RoadAt(maze.Cell.x) < 0, $"stage {stage}: the child crossed while the cars were driving");
+        }
+    }
+
+    private static IEnumerator PlayMemory(MemoryGame memory)
+    {
+        for (int a = 0; a < memory.Signs.Length; a++)
+        {
+            int b = System.Array.LastIndexOf(memory.Signs, memory.Signs[a]);
+            if (b <= a) continue;
+            memory.Turn(a);
+            memory.Turn(a);
+            memory.Turn(b);
+            for (float end = Time.time + 2.4f; Time.time < end;) yield return null;
+        }
+        Check(StageList.BestPoints(5) == 300, "stage 5: a perfect game must earn 300 points");
+    }
+
+    private static IEnumerator PlayStories(SafeOrNotGame stories)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            // One wrong answer: 270 points.
+            stories.Answer(i == 0 ? !stories.CurrentIsSafe : stories.CurrentIsSafe);
+            for (float end = Time.time + 2.7f; Time.time < end;) yield return null;
+        }
+        Check(StageList.BestPoints(7) == 270, "stage 7: nine right answers must earn 270 points");
+    }
+
+    private static IEnumerator PlayBag(Gamepad pad)
+    {
+        for (float end = Time.time + 60f; Time.time < end && !StageList.IsComplete(8);)
+        {
+            // Walk under the lowest thing that belongs in the bag.
+            RectTransform child = null, item = null;
+            foreach (UnityEngine.UI.Image image in Object.FindObjectsByType<UnityEngine.UI.Image>(FindObjectsSortMode.None))
+            {
+                if (image.name == "Shadow") child = (RectTransform)image.transform.parent;
+                bool good = image.name == "Helmet" || image.name == "Vest" || image.name == "Torch" || image.name == "Bag";
+                if (good && (item == null || image.rectTransform.anchoredPosition.y < item.anchoredPosition.y)) item = image.rectTransform;
+            }
+            float offset = child != null && item != null ? item.anchoredPosition.x - child.anchoredPosition.x : 0f;
+            Hold(pad, Mathf.Abs(offset) < 60f ? Vector2Int.zero : new Vector2Int(offset > 0f ? 1 : -1, 0));
+            yield return null;
+        }
+        Hold(pad, Vector2Int.zero);
+        Check(StageList.BestPoints(8) >= 200, "stage 8: the good things could not be caught");
+    }
+
+    private static void Hold(Gamepad pad, Vector2Int direction)
+    {
+        InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = direction });
+    }
+
+    private static IEnumerator PlayFirstStages()
+    {
         // Near lane is red in phases 3, 4, 5 and 0. Tapping at any of them must be safe.
         foreach (int phase in new[] { 3, 4, 5, 0 })
             for (IEnumerator run = SafeCrossing($"red, phase {phase}", phase, 1f); run.MoveNext();) yield return null;
@@ -84,18 +273,10 @@ public static class LevelPlayTest
         for (IEnumerator signs = PlaySignPuzzle(); signs.MoveNext();) yield return null;
         for (IEnumerator challenge = PlayChallenge(); challenge.MoveNext();) yield return null;
 
-        for (int i = 1; i <= 3; i++) PlayerPrefs.SetInt($"RoadSafety_Level{i}Complete", complete[i]);
-        PlayerPrefs.SetString("RoadSafety_SelectedCharacter", character);
-        PlayerPrefs.Save();
     }
 
     private static IEnumerator PlayWithController()
     {
-        InputSettings settings = InputSystem.settings;
-        InputSettings.BackgroundBehavior background = settings.backgroundBehavior;
-        InputSettings.EditorInputBehaviorInPlayMode editorInput = settings.editorInputBehaviorInPlayMode;
-        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         Gamepad pad = InputSystem.AddDevice<Gamepad>();
 
         // A new player: only stage 1 is open.
@@ -143,8 +324,6 @@ public static class LevelPlayTest
         }
 
         InputSystem.RemoveDevice(pad);
-        settings.backgroundBehavior = background;
-        settings.editorInputBehaviorInPlayMode = editorInput;
     }
 
     private static IEnumerator Press(Gamepad pad, GamepadButton button)
@@ -198,6 +377,7 @@ public static class LevelPlayTest
             Check(level.GameEnded, $"Level 3 round {round} did not finish");
         }
         Check(PlayerPrefs.GetInt("RoadSafety_Level3Complete", 0) == 1, "Level 3 did not finish after three rounds");
+        Check(StageList.BestPoints(3) == 300, "Level 3: a perfect challenge must earn 300 points");
     }
 
     private static IEnumerator Load(int phase)

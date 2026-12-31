@@ -2,6 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
+using UnityEngine.UI;
 
 namespace RoadSafetyLearningGame.MainMenu
 {
@@ -18,6 +19,22 @@ namespace RoadSafetyLearningGame.MainMenu
         private void Start()
         {
             RefreshLabels();
+            if (welcomeText == null)
+            {
+                return;
+            }
+
+            // The welcome line is also the way to change the name, with room around it for a finger.
+            welcomeText.raycastTarget = true;
+            welcomeText.raycastPadding = new Vector4(0f, -20f, 0f, -20f);
+            Button changeName = welcomeText.gameObject.AddComponent<Button>();
+            changeName.onClick.AddListener(() => SceneManager.LoadScene("LoginScene"));
+
+            Image footer = footerText != null ? footerText.transform.parent.GetComponentInChildren<Image>() : null;
+            if (footer != null)
+            {
+                Stages.ScoreBadge.Create(transform, new Stages.StageKit(welcomeText.font, footer.sprite, footer.sprite), Stages.StageList.TotalPoints).transform.SetSiblingIndex(1);
+            }
         }
 
         public void Play()
@@ -51,7 +68,7 @@ namespace RoadSafetyLearningGame.MainMenu
 
             if (welcomeText != null)
             {
-                welcomeText.text = string.IsNullOrEmpty(childName) ? "Welcome!" : $"Welcome, {childName}!";
+                welcomeText.text = string.IsNullOrEmpty(childName) ? "Welcome!" : $"Welcome, <noparse>{childName}</noparse>!  <size=80%><color=#0B4FB3><u>Change name</u></color></size>";
             }
 
             if (footerText != null)
