@@ -102,6 +102,7 @@ namespace RoadSafetyLearningGame.Stages
         private IEnumerator Flip(int index, bool show)
         {
             open[index] = show;
+            UI.GameAudio.Play("Flip");
             Transform card = cards[index].transform;
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.24f)
             {

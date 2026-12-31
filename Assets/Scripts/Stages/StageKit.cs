@@ -3,6 +3,7 @@ using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Random = UnityEngine.Random;
 
 namespace RoadSafetyLearningGame.Stages
 {
@@ -70,6 +71,7 @@ namespace RoadSafetyLearningGame.Stages
             colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
             colors.disabledColor = new Color(0.75f, 0.75f, 0.78f, 0.8f);
             button.colors = colors;
+            UI.GameAudio.AddTap(button);
             button.onClick.AddListener(() => onClick());
             NewText(image.transform, 34f, Color.white, new Vector2(0f, 4f), size - new Vector2(30f, 16f)).text = label;
             return button;
@@ -112,8 +114,22 @@ namespace RoadSafetyLearningGame.Stages
             NewText(card, 46f, Navy, new Vector2(0f, -45f), new Vector2(900f, 60f)).text = ScoreLine(points, newBest, stage);
             NewText(card, 32f, Navy, new Vector2(0f, -120f), new Vector2(900f, 90f)).text = message;
             NewButton(card, "PlayAgain", "PLAY AGAIN", Blue, new Vector2(-215f, -245f), new Vector2(390f, 108f), () => StageList.Open(stage));
-            NewButton(card, "NextStage", stage < StageList.Count ? "NEXT STAGE" : "STAGE MAP", Green, new Vector2(215f, -245f), new Vector2(390f, 108f), () => StageList.OpenNext(stage));
+            bool reward = stage == StageList.Count && Certificate.Earned;
+            string next = reward ? "MY CERTIFICATE" : stage < StageList.Count ? "NEXT STAGE" : "STAGE MAP";
+            NewButton(card, "NextStage", next, Green, new Vector2(215f, -245f), new Vector2(390f, 108f), () =>
+            {
+                if (reward)
+                {
+                    Certificate.Show(owner, canvas, this);
+                }
+                else
+                {
+                    StageList.OpenNext(stage);
+                }
+            });
             owner.StartCoroutine(Pop(card));
+            owner.StartCoroutine(Confetti(dim.transform));
+            UI.GameAudio.Play("Win");
         }
 
         public static IEnumerator Pop(Transform target, float delay = 0f)
@@ -131,6 +147,35 @@ namespace RoadSafetyLearningGame.Stages
             if (target != null)
             {
                 target.localScale = Vector3.one;
+            }
+        }
+
+        public static IEnumerator Confetti(Transform canvas)
+        {
+            Color[] colors = { new Color(1f, 0.8f, 0.1f), new Color(0.2f, 0.75f, 0.3f), new Color(0.95f, 0.25f, 0.3f), new Color(0.2f, 0.55f, 0.95f) };
+            var pieces = new RectTransform[60];
+            var velocities = new Vector2[pieces.Length];
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                pieces[i] = NewImage(canvas, "Confetti", null, colors[i % colors.Length], new Vector2(Random.Range(-60f, 60f), 160f), new Vector2(14f, 20f)).rectTransform;
+                velocities[i] = new Vector2(Random.Range(-620f, 620f), Random.Range(250f, 800f));
+            }
+
+            // The screen, and the confetti with it, can be closed before the last piece has landed.
+            for (float t = 0f; t < 3f && canvas != null; t += Time.deltaTime)
+            {
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    velocities[i] = new Vector2(velocities[i].x * (1f - Time.deltaTime), Mathf.Max(-420f, velocities[i].y - 900f * Time.deltaTime));
+                    pieces[i].anchoredPosition += velocities[i] * Time.deltaTime;
+                    pieces[i].localRotation = Quaternion.Euler(0f, 0f, t * 300f + i * 40f);
+                }
+                yield return null;
+            }
+
+            for (int i = 0; canvas != null && i < pieces.Length; i++)
+            {
+                UnityEngine.Object.Destroy(pieces[i].gameObject);
             }
         }
 

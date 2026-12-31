@@ -101,6 +101,9 @@ namespace RoadSafetyLearningGame.Level1
             return rig;
         }
 
+        /// <summary>Only the child being played is heard walking.</summary>
+        public bool FootstepSounds { get; set; }
+
         private const float ThighLength = 146f;
         private const float ShinLength = 182f;
 
@@ -177,7 +180,12 @@ namespace RoadSafetyLearningGame.Level1
             lastPosition = position;
 
             float step = view == View.Side ? SideStep : BackStep;
+            int lastFoot = Mathf.FloorToInt(stride / Mathf.PI);
             stride += moved / (step * transform.localScale.y) * Mathf.PI;
+            if (FootstepSounds && Mathf.FloorToInt(stride / Mathf.PI) != lastFoot)
+            {
+                UI.GameAudio.Step();
+            }
             walkWeight = Mathf.MoveTowards(walkWeight, moved > 0.05f ? 1f : 0f, dt * 5f);
             idleTime += dt;
 

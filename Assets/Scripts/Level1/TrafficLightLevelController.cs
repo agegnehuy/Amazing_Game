@@ -750,6 +750,7 @@ namespace RoadSafetyLearningGame.Level1
             selectedPlayer.anchoredPosition = new Vector2(0f, bottomSidewalkY);
             selectedPlayer.localScale = Vector3.one;
             playerRig = CharacterRig.Create(selectedPlayer, value, CharacterRig.View.Back, CharacterRig.View.Front);
+            playerRig.FootstepSounds = true;
             // The other child waits as a friend across the road.
             TintForEvening(selectedPlayer);
             friendRig = AddFarCharacter(value == "Boy" ? "Girl" : "Boy", nearLaneSpawn.parent.parent as RectTransform, 125f, CharacterRig.View.Front);
@@ -1340,11 +1341,13 @@ namespace RoadSafetyLearningGame.Level1
             {
                 playerRig.Cheer();
                 friendRig.Cheer();
-                StartCoroutine(Confetti());
+                StartCoroutine(StageKit.Confetti(transform));
+                UI.GameAudio.Play("Win");
             }
             else
             {
                 playerRig.Startle();
+                UI.GameAudio.Play("Accident");
             }
 
             yield return new WaitForSeconds(success ? 1.5f : 0.7f);
@@ -1362,35 +1365,6 @@ namespace RoadSafetyLearningGame.Level1
                 yield return null;
             }
             resultPanel.localScale = Vector3.one;
-        }
-
-        private IEnumerator Confetti()
-        {
-            Color[] colors = { new Color(1f, 0.8f, 0.1f), new Color(0.2f, 0.75f, 0.3f), new Color(0.95f, 0.25f, 0.3f), new Color(0.2f, 0.55f, 0.95f) };
-            var pieces = new RectTransform[48];
-            var velocities = new Vector2[pieces.Length];
-            for (int i = 0; i < pieces.Length; i++)
-            {
-                pieces[i] = CharacterRig.AddImage(transform, "Confetti", null, colors[i % colors.Length]).rectTransform;
-                SetRect(pieces[i], new Vector2(Random.Range(-60f, 60f), 160f), new Vector2(14f, 20f));
-                velocities[i] = new Vector2(Random.Range(-480f, 480f), Random.Range(250f, 760f));
-            }
-
-            for (float t = 0f; t < 3f; t += Time.deltaTime)
-            {
-                for (int i = 0; i < pieces.Length; i++)
-                {
-                    velocities[i] = new Vector2(velocities[i].x * (1f - Time.deltaTime), Mathf.Max(-420f, velocities[i].y - 900f * Time.deltaTime));
-                    pieces[i].anchoredPosition += velocities[i] * Time.deltaTime;
-                    pieces[i].localRotation = Quaternion.Euler(0f, 0f, t * 300f + i * 40f);
-                }
-                yield return null;
-            }
-
-            foreach (RectTransform piece in pieces)
-            {
-                Destroy(piece.gameObject);
-            }
         }
 
         private void StopGameplayCoroutines()

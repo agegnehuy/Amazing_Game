@@ -118,6 +118,7 @@ namespace RoadSafetyLearningGame.Stages
             child.SetParent(board, false);
             child.sizeDelta = new Vector2(205f, 285f);
             rig = CharacterRig.Create(child, ChildArt, CharacterRig.View.Side, CharacterRig.View.Back, CharacterRig.View.Front);
+            rig.FootstepSounds = true;
             Face(Vector2Int.right);
             MoveChild();
 

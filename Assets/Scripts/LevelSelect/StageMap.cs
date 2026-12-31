@@ -63,7 +63,7 @@ namespace RoadSafetyLearningGame.LevelSelect
             child.sizeDelta = new Vector2(205f, 285f);
             child.localScale = new Vector3(-ChildScale, ChildScale, 1f);
             MoveChild();
-            CharacterRig.Create(child, art, CharacterRig.View.Side);
+            CharacterRig.Create(child, art, CharacterRig.View.Side).FootstepSounds = true;
 
             for (int i = 0; i < skyClouds.Length; i++)
             {
@@ -76,7 +76,8 @@ namespace RoadSafetyLearningGame.LevelSelect
             scroll.content = rect;
             scroll.viewport = (RectTransform)transform.parent;
             scroll.scrollSensitivity = 60f;
-            scroll.elasticity = 0.12f;
+            // It stops at the ends of the town: bouncing past them would show the empty space behind the map.
+            scroll.movementType = ScrollRect.MovementType.Clamped;
             FitHeight();
             Canvas.ForceUpdateCanvases();
             SetScroll(ScrollFor(PointAt(place).x));

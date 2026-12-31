@@ -34,6 +34,7 @@ namespace RoadSafetyLearningGame.Stages
         /// <summary>Adds points, or takes them away. The score never drops below zero.</summary>
         public void Add(int change)
         {
+            UI.GameAudio.Play(change > 0 ? "Good" : "Bad");
             int before = Points;
             Points = Mathf.Max(0, Points + change);
             if (Points == before)

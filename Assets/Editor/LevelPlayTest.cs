@@ -5,6 +5,7 @@ using RoadSafetyLearningGame.Level1;
 using RoadSafetyLearningGame.Signs;
 using RoadSafetyLearningGame.Splash;
 using RoadSafetyLearningGame.Stages;
+using RoadSafetyLearningGame.UI;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -98,6 +99,7 @@ public static class LevelPlayTest
         {
             CheckMazes();
             for (IEnumerator run = CheckNameAndScores(); run.MoveNext();) yield return null;
+            for (IEnumerator run = CheckMapAndSound(); run.MoveNext();) yield return null;
             for (IEnumerator run = PlayNewStages(); run.MoveNext();) yield return null;
         }
         if (part != "new")
@@ -142,7 +144,7 @@ public static class LevelPlayTest
         {
             PlayerPrefs.SetString("ChildName", name);
             SceneManager.LoadScene("SplashScreen");
-            for (float end = Time.time + 6f; Time.time < end;) yield return null;
+            for (float end = Time.time + 7f; Time.time < end;) yield return null;
             Check(SceneManager.GetActiveScene().name == (name == "" ? "LoginScene" : "MainMenu"), $"splash opened the wrong screen for the name '{name}'");
         }
 
@@ -151,6 +153,35 @@ public static class LevelPlayTest
         Check(StageList.TotalPoints == before + 200, "the total must count the best score once");
         PlayerPrefs.SetInt("RoadSafety_Level9Points", 0);
         PlayerPrefs.SetInt("RoadSafety_Level9Complete", 0);
+    }
+
+    private static IEnumerator CheckMapAndSound()
+    {
+        foreach (string clip in new[] { "MusicMenu", "MusicPlay", "MusicNight", "Tap", "Good", "Bad", "Win", "Flip", "Step1", "Step2", "Step3", "Accident" })
+            Check(Resources.Load<AudioClip>("Audio/" + clip) != null, $"the sound {clip} is missing");
+
+        SceneManager.LoadScene("LevelSelect");
+        for (float end = Time.time + 2f; Time.time < end;) yield return null;
+        Check(GameAudio.CurrentMusic == "MusicMenu", "the map must play the menu music");
+        int listeners = 0;
+        foreach (AudioListener listener in Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None)) if (listener.enabled) listeners++;
+        Check(listeners == 1, $"{listeners} audio listeners instead of one");
+
+        // Pull the map far past both ends: it must still cover the whole screen.
+        var scroll = Object.FindAnyObjectByType<UnityEngine.UI.ScrollRect>();
+        foreach (float pull in new[] { 99999f, -99999f })
+        {
+            scroll.content.anchoredPosition = new Vector2(pull, scroll.content.anchoredPosition.y);
+            scroll.velocity = new Vector2(pull, 0f);
+            for (int frame = Time.frameCount; Time.frameCount < frame + 3;) yield return null;
+            float half = scroll.content.rect.width * scroll.content.localScale.x * 0.5f, screen = scroll.viewport.rect.width * 0.5f, x = scroll.content.anchoredPosition.x;
+            Check(x - half <= -screen + 1f && x + half >= screen - 1f, "empty space shows at the end of the map");
+        }
+
+        SceneManager.LoadScene("Level3_SafeRoadChallenge");
+        for (float end = Time.time + 1f; Time.time < end;) yield return null;
+        Check(GameAudio.CurrentMusic == "MusicNight", "Stage 3 must play the evening music");
+        Check(!Certificate.Earned, "the certificate must wait for every stage");
     }
 
     private static IEnumerator PlayNewStages()
@@ -177,6 +208,8 @@ public static class LevelPlayTest
             Check(StageList.IsComplete(stage), $"stage {stage} did not finish");
             Debug.Log($"PLAYTEST stage {stage}: {StageList.BestPoints(stage)} points");
         }
+        for (int stage = 1; stage <= 3; stage++) PlayerPrefs.SetInt($"RoadSafety_Level{stage}Complete", 1);
+        Check(Certificate.Earned, "finishing every stage must earn the certificate");
         InputSystem.RemoveDevice(pad);
     }
 

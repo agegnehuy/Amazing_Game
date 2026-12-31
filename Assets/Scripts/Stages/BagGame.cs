@@ -39,7 +39,7 @@ namespace RoadSafetyLearningGame.Stages
             child.localScale = Vector3.one * ChildScale;
             // The feet are 88 units below the middle of the artwork.
             child.anchoredPosition = new Vector2(0f, GroundY - 50f + 88f * ChildScale);
-            CharacterRig.Create(child, ChildArt, CharacterRig.View.Side);
+            CharacterRig.Create(child, ChildArt, CharacterRig.View.Side).FootstepSounds = true;
             Say("Catch the things that keep you safe!");
             UI.PadNavigation.GameplayActive = true;
         }

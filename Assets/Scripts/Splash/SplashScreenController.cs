@@ -1,4 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
+using RoadSafetyLearningGame.Level1;
+using RoadSafetyLearningGame.Stages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -24,6 +27,11 @@ namespace RoadSafetyLearningGame.Splash
         [SerializeField, Min(0f)] private float titleFadeDuration = 0.65f;
         [SerializeField, Min(0.05f)] private float loadingTextStepDuration = 0.35f;
 
+        private const float ChildScale = 0.8f;
+
+        private readonly List<RectTransform> balloons = new List<RectTransform>();
+        private readonly List<RectTransform> clouds = new List<RectTransform>();
+        private RectTransform child;
         private Coroutine loadingTextRoutine;
 
         private void Awake()
@@ -42,14 +50,69 @@ namespace RoadSafetyLearningGame.Splash
 
         private void Start()
         {
+            BuildScenery();
             StartCoroutine(PlaySplashSequence());
+        }
+
+        // Clouds and balloons drift by, and a child walks along the loading bar to school.
+        private void BuildScenery()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform cloud = StageKit.NewImage(transform, "Cloud", Resources.Load<Sprite>("LevelPictures/Cloud"), new Color(1f, 1f, 1f, 0.75f), new Vector2(-900f + i * 620f, i % 2 == 0 ? 440f : 330f), new Vector2(330f, 154f)).rectTransform;
+                cloud.SetSiblingIndex(1);
+                clouds.Add(cloud);
+            }
+            Color[] colors = { new Color(0.95f, 0.26f, 0.26f), new Color(1f, 0.78f, 0.1f), new Color(0.2f, 0.68f, 0.3f), new Color(0.2f, 0.52f, 0.95f), new Color(0.95f, 0.45f, 0.7f), new Color(0.6f, 0.36f, 0.9f) };
+            for (int i = 0; i < colors.Length; i++)
+            {
+                // Up both sides, away from the title.
+                float side = i % 2 == 0 ? -1f : 1f;
+                RectTransform balloon = StageKit.NewImage(transform, "Balloon", Resources.Load<Sprite>("UI/Balloon"), colors[i], new Vector2(side * (500f + 60f * (i / 2)), -700f - i * 170f), new Vector2(96f, 192f)).rectTransform;
+                balloon.SetSiblingIndex(5);
+                balloons.Add(balloon);
+            }
+
+            RectTransform bar = (RectTransform)loadingBar.transform;
+            RectTransform school = StageKit.NewImage(bar, "School", Resources.Load<Sprite>("Maze/School"), Color.white, new Vector2(bar.rect.width * 0.5f + 40f, 74f), new Vector2(170f, 170f)).rectTransform;
+            school.SetAsFirstSibling();
+            child = new GameObject("Child", typeof(RectTransform)).GetComponent<RectTransform>();
+            child.SetParent(bar, false);
+            child.sizeDelta = new Vector2(205f, 285f);
+            // The art faces left.
+            child.localScale = new Vector3(-ChildScale, ChildScale, 1f);
+            MoveChild();
+            CharacterRig.Create(child, PlayerPrefs.GetString("RoadSafety_SelectedCharacter") == "Girl" ? "Girl" : "Boy", CharacterRig.View.Side);
+        }
+
+        private void MoveChild()
+        {
+            RectTransform bar = (RectTransform)loadingBar.transform;
+            // The feet are 88 units below the middle of the artwork, on the top edge of the bar.
+            child.anchoredPosition = new Vector2(bar.rect.width * (loadingBar.Progress * 0.88f - 0.48f), bar.rect.height * 0.5f + 84f * ChildScale);
+        }
+
+        private void Update()
+        {
+            MoveChild();
+            for (int i = 0; i < clouds.Count; i++)
+            {
+                clouds[i].anchoredPosition += new Vector2((18f + 6f * i) * Time.deltaTime, 0f);
+            }
+            for (int i = 0; i < balloons.Count; i++)
+            {
+                balloons[i].anchoredPosition += new Vector2(Mathf.Sin(Time.time * 1.3f + i) * 14f, 230f + 25f * (i % 3)) * Time.deltaTime;
+                balloons[i].localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 1.6f + i * 2f) * 6f);
+            }
         }
 
         private IEnumerator PlaySplashSequence()
         {
             loadingTextRoutine = StartCoroutine(AnimateLoadingText());
 
+            StartCoroutine(StageKit.Pop(logoGroup.transform));
             yield return FadeCanvasGroup(logoGroup, 0f, 1f, logoFadeDuration);
+            StartCoroutine(StageKit.Pop(titleGroup.transform));
             yield return FadeCanvasGroup(titleGroup, 0f, 1f, titleFadeDuration);
             yield return FillLoadingBar();
 

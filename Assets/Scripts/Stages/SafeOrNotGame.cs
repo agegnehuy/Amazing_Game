@@ -75,6 +75,7 @@ namespace RoadSafetyLearningGame.Stages
             }
             else
             {
+                UI.GameAudio.Play("Bad");
                 StartCoroutine(StageKit.Shake(picture.rectTransform));
             }
 

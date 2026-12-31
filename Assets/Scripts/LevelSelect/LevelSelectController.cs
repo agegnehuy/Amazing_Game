@@ -30,7 +30,9 @@ namespace RoadSafetyLearningGame.LevelSelect
             cards.Add(firstCard);
             for (int stage = 2; stage <= StageList.Count; stage++)
             {
-                cards.Add(Instantiate(firstCard, firstCard.transform.parent));
+                LevelCardUI card = Instantiate(firstCard, firstCard.transform.parent);
+                UI.GameAudio.AddTap(card.ActionButton);
+                cards.Add(card);
             }
             for (int stage = 1; stage <= StageList.Count; stage++)
             {

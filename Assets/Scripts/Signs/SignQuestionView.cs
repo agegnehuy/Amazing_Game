@@ -102,6 +102,7 @@ namespace RoadSafetyLearningGame.Signs
             if (index != CorrectAnswer)
             {
                 mistakes++;
+                UI.GameAudio.Play("Bad");
                 answers[index].interactable = false;
                 answers[index].image.color = StageKit.Red;
                 feedback.text = "Not this one. Look again!";
@@ -111,6 +112,7 @@ namespace RoadSafetyLearningGame.Signs
             }
 
             solved = true;
+            UI.GameAudio.Play("Good");
             answers[index].image.color = StageKit.Green;
             feedback.text = "Yes! " + advice;
             feedback.color = StageKit.Green;

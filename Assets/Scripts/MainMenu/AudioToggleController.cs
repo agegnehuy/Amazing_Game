@@ -5,8 +5,6 @@ namespace RoadSafetyLearningGame.MainMenu
 {
     public sealed class AudioToggleController : MonoBehaviour
     {
-        private const string SoundEnabledKey = "SoundEnabled";
-
         [SerializeField] private Button soundButton;
         [SerializeField] private Image icon;
         [SerializeField] private Sprite soundOnSprite;
@@ -16,7 +14,7 @@ namespace RoadSafetyLearningGame.MainMenu
 
         private void Awake()
         {
-            soundEnabled = PlayerPrefs.GetInt(SoundEnabledKey, 1) == 1;
+            soundEnabled = PlayerPrefs.GetInt(UI.GameAudio.SoundEnabledKey, 1) == 1;
             ApplyState();
 
             if (soundButton != null)
@@ -36,14 +34,14 @@ namespace RoadSafetyLearningGame.MainMenu
         public void ToggleSound()
         {
             soundEnabled = !soundEnabled;
-            PlayerPrefs.SetInt(SoundEnabledKey, soundEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(UI.GameAudio.SoundEnabledKey, soundEnabled ? 1 : 0);
             PlayerPrefs.Save();
             ApplyState();
         }
 
         private void ApplyState()
         {
-            AudioListener.volume = soundEnabled ? 1f : 0f;
+            UI.GameAudio.ApplySetting();
 
             if (icon != null)
             {

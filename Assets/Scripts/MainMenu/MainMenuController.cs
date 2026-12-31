@@ -30,10 +30,20 @@ namespace RoadSafetyLearningGame.MainMenu
             Button changeName = welcomeText.gameObject.AddComponent<Button>();
             changeName.onClick.AddListener(() => SceneManager.LoadScene("LoginScene"));
 
-            Image footer = footerText != null ? footerText.transform.parent.GetComponentInChildren<Image>() : null;
-            if (footer != null)
+            Transform menuPanel = transform.Find("MenuPanel");
+            if (menuPanel != null)
             {
-                Stages.ScoreBadge.Create(transform, new Stages.StageKit(welcomeText.font, footer.sprite, footer.sprite), Stages.StageList.TotalPoints).transform.SetSiblingIndex(1);
+                var kit = new Stages.StageKit(welcomeText.font, menuPanel.Find("Card").GetComponent<Image>().sprite, menuPanel.Find("PlayButton").GetComponent<Image>().sprite);
+                Stages.ScoreBadge.Create(transform, kit, Stages.StageList.TotalPoints).transform.SetSiblingIndex(1);
+                if (Stages.Certificate.Earned)
+                {
+                    RectTransform certificate = (RectTransform)kit.NewButton(transform, "CertificateButton", "MY CERTIFICATE", Stages.StageKit.Green, Vector2.zero, new Vector2(310f, 84f), () => Stages.Certificate.Show(this, transform, kit)).transform;
+                    certificate.anchorMin = certificate.anchorMax = certificate.pivot = Vector2.one;
+                    certificate.anchoredPosition = new Vector2(-28f, -128f);
+                    certificate.gameObject.AddComponent<UI.SafeAreaOffset>();
+                    certificate.SetSiblingIndex(1);
+                    certificate.GetComponentInChildren<TMP_Text>().fontSize = 28f;
+                }
             }
         }
 
