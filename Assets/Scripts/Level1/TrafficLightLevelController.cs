@@ -1,9 +1,11 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Random = UnityEngine.Random;
 
 namespace RoadSafetyLearningGame.Level1
 {
@@ -19,10 +21,21 @@ namespace RoadSafetyLearningGame.Level1
         private const string SelectedCharacterKey = "RoadSafety_SelectedCharacter";
         private const string Level1CompleteKey = "RoadSafety_Level1Complete";
         private const string LastStartingLightKey = "RoadSafety_Level1LastStartingLight";
-        private const float WaitingPlayerScale = 1f;
+        private const float WaitingPlayerScale = 0.9f;
+        // Characters shrink a little with distance, and walk to the middle of the far sidewalk.
+        private const float FarPlayerScale = 0.8f;
+        private const float FarSidewalkFeetY = 6f;
         // The player's visible shoes must stop at the visual center of the refuge
         // (the point marked by the user), not at its upper edge beside the zebra.
         private const float WaitingIslandSurfaceOffset = 0f;
+        // shortcut: cars enter and leave 1400 units from the center, off-screen up to 21:9; raise it for wider displays.
+        private const float LaneHalfLength = 1400f;
+        private const float CrossingHalfWidth = 125f;
+        private const float StopBuffer = 75f;
+        private const float CarAcceleration = 360f;
+
+        // Set by Play Again so the child is not asked to choose a character again.
+        private static bool replaySameCharacter;
         // The character PNGs have different transparent gaps below their shoes.
         // These measured ratios let the visible feet land on the waiting island.
         private const float BoyBottomPaddingRatio = 288f / 1536f;
@@ -68,8 +81,7 @@ namespace RoadSafetyLearningGame.Level1
         [SerializeField] private float bottomSidewalkY = -405f;
         [SerializeField] private float roadEntryY = -275f;
         [SerializeField] private float centerRefugeY = -90f;
-        [SerializeField] private float topSidewalkY = 150f;
-        [SerializeField, Min(0.5f)] private float crossingDuration = 2.6f;
+        [SerializeField, Min(0.5f)] private float crossingDuration = 3.4f;
 
         [Header("Result Modal")]
         [SerializeField] private RectTransform resultPanel;
@@ -77,11 +89,18 @@ namespace RoadSafetyLearningGame.Level1
         [SerializeField] private TMP_Text resultMessage;
         [SerializeField] private Button retryButton;
         [SerializeField] private Button levelSelectButton;
-        [SerializeField] private float accidentResetDelay = 2.2f;
 
         private readonly Dictionary<RectTransform, float> carSpeeds = new Dictionary<RectTransform, float>();
-        private readonly Dictionary<RectTransform, CanvasGroup> carCanvasGroups = new Dictionary<RectTransform, CanvasGroup>();
-        private readonly List<RectTransform> allCars = new List<RectTransform>();
+        // Cars too close to stop when their light changes: they finish crossing instead of braking on the zebra.
+        private readonly HashSet<RectTransform> committedCars = new HashSet<RectTransform>();
+        private RectTransform[] laneBeingCrossed;
+        private RectTransform environment;
+        private RectTransform backButton;
+        private RectTransform island;
+        private CharacterRig playerRig;
+        private CharacterRig friendRig;
+        private bool accident;
+        private TextMeshProUGUI hintText;
         private RectTransform selectedPlayer;
         private RectTransform waitingAnchor;
         private Transform playerGameplayParent;
@@ -116,6 +135,9 @@ namespace RoadSafetyLearningGame.Level1
             EnsureSymmetricRoadLayout();
             EnsureWaitingIslandVisual();
             RestyleTrafficSignals();
+            EnsureScenery();
+            EnsureHud();
+            FitEnvironment();
             minimumSpawnInterval = Mathf.Min(minimumSpawnInterval, 1.1f);
             maximumSpawnInterval = Mathf.Min(maximumSpawnInterval, 1.8f);
             SetActive(boyRect, false);
@@ -126,6 +148,151 @@ namespace RoadSafetyLearningGame.Level1
             RegisterCars(nearLaneCars);
             RegisterCars(farLaneCars);
             ChooseStartingPhase();
+        }
+
+        private void Start()
+        {
+            if (!replaySameCharacter)
+            {
+                return;
+            }
+
+            replaySameCharacter = false;
+            if (PlayerPrefs.GetString(SelectedCharacterKey) == "Girl")
+            {
+                SelectGirl();
+            }
+            else
+            {
+                SelectBoy();
+            }
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            FitEnvironment();
+        }
+
+        // The canvas is always 1080 units high, so the road art keeps that height and only its width follows the screen.
+        private void FitEnvironment()
+        {
+            if (environment != null)
+            {
+                SetRect(environment, Vector2.zero, new Vector2(Mathf.Max(1920f, ((RectTransform)transform).rect.width), 1080f));
+                if (island != null)
+                {
+                    island.sizeDelta = new Vector2(environment.sizeDelta.x - 20f, island.sizeDelta.y);
+                }
+            }
+        }
+
+        private void EnsureScenery()
+        {
+            RectTransform road = nearLaneSpawn != null ? nearLaneSpawn.parent.parent as RectTransform : null;
+            if (road == null || island == null)
+            {
+                return;
+            }
+
+            // Painted on the asphalt, just ahead of where the first car stops.
+            AddBehindRoad(CharacterRig.AddImage(transform, "NearStopLine", null, new Color(0.94f, 0.94f, 0.92f, 1f)).rectTransform, road, new Vector2(-184f, -200f), new Vector2(12f, 158f)).localRotation = Quaternion.Euler(0f, 0f, -15.5f);
+            AddBehindRoad(CharacterRig.AddImage(transform, "FarStopLine", null, new Color(0.94f, 0.94f, 0.92f, 1f)).rectTransform, road, new Vector2(178f, -42f), new Vector2(10f, 42f)).localRotation = Quaternion.Euler(0f, 0f, 15f);
+            AddBehindRoad(CharacterRig.AddImage(transform, "WaitingPad", "WaitingPad", Color.white).rectTransform, road, new Vector2(0f, centerRefugeY + 2f), new Vector2(230f, 32f));
+
+            // Island trees stand between the lanes: in front of far cars, behind near cars.
+            foreach (float x in new[] { -640f, 640f })
+            {
+                RectTransform tree = CharacterRig.AddImage(road, "IslandTree", "IslandTree", Color.white).rectTransform;
+                SetRect(tree, new Vector2(x, 84f), new Vector2(102f, 134f));
+                tree.SetSiblingIndex(nearLaneSpawn.parent.GetSiblingIndex());
+            }
+
+            AddPedestrian("NpcBoy", road, -860f, -170f, 62f);
+            AddPedestrian("NpcGirl", road, 260f, 860f, 50f);
+        }
+
+        private static RectTransform AddBehindRoad(RectTransform item, RectTransform road, Vector2 position, Vector2 size)
+        {
+            SetRect(item, position, size);
+            item.SetSiblingIndex(road.GetSiblingIndex());
+            return item;
+        }
+
+        private CharacterRig AddFarCharacter(string art, RectTransform road, float x)
+        {
+            RectTransform root = new GameObject(art, typeof(RectTransform)).GetComponent<RectTransform>();
+            root.SetParent(transform, false);
+            AddBehindRoad(root, road, new Vector2(x, StandingY(FarSidewalkFeetY + 4f, 285f, FarPlayerScale, BoyBottomPaddingRatio)), new Vector2(205f, 285f));
+            root.localScale = Vector3.one * FarPlayerScale;
+            return CharacterRig.Create(root, art);
+        }
+
+        private void AddPedestrian(string art, RectTransform road, float from, float to, float speed)
+        {
+            AddFarCharacter(art, road, Random.Range(from, to)).gameObject.AddComponent<Pedestrian>().Configure(from, to, speed);
+        }
+
+        private void EnsureHud()
+        {
+            environment = transform.Find("RoadCrossingEnvironment") as RectTransform;
+            Image panel = resultPanel != null ? resultPanel.GetComponent<Image>() : null;
+            if (panel == null || resultMessage == null || levelSelectButton == null)
+            {
+                return;
+            }
+
+            Image banner = new GameObject("HintBanner", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+            banner.transform.SetParent(transform, false);
+            banner.sprite = panel.sprite;
+            banner.type = Image.Type.Sliced;
+            banner.color = new Color(0.02f, 0.11f, 0.27f, 0.92f);
+            banner.raycastTarget = false;
+            SetRect(banner.rectTransform, new Vector2(0f, 468f), new Vector2(660f, 100f));
+
+            hintText = new GameObject("HintText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            hintText.transform.SetParent(banner.transform, false);
+            hintText.font = resultMessage.font;
+            hintText.fontSize = 30f;
+            hintText.alignment = TextAlignmentOptions.Center;
+            hintText.color = Color.white;
+            hintText.raycastTarget = false;
+            SetRect(hintText.rectTransform, Vector2.zero, new Vector2(620f, 90f));
+
+            Button back = Instantiate(levelSelectButton, transform);
+            back.name = "BackButton";
+            back.onClick.AddListener(LevelSelect);
+            back.GetComponentInChildren<TMP_Text>().text = "BACK";
+            backButton = (RectTransform)back.transform;
+            backButton.anchorMin = backButton.anchorMax = backButton.pivot = new Vector2(0f, 1f);
+            backButton.sizeDelta = new Vector2(180f, 84f);
+            backButton.anchoredPosition = new Vector2(28f, -28f);
+            back.gameObject.AddComponent<UI.SafeAreaOffset>();
+
+            banner.gameObject.SetActive(false);
+
+            // Keep both popups above the HUD.
+            characterChoiceOverlay.SetAsLastSibling();
+            resultPanel.SetAsLastSibling();
+        }
+
+        private void UpdateHint()
+        {
+            if (hintText == null)
+            {
+                return;
+            }
+
+            if (crossing)
+            {
+                hintText.text = "Keep walking.\nStay on the zebra crossing!";
+                return;
+            }
+
+            bool red = (waitingAtCenter ? farLightState : nearLightState) == LightColor.Red;
+            string lane = waitingAtCenter ? "FAR" : "NEAR";
+            hintText.text = red
+                ? $"The {lane} LANE light is <color=#FF6B6B>RED</color>.\nCars stop. Tap to cross!"
+                : $"STOP! Watch the {lane} LANE light.\nWait until it is <color=#FF6B6B>RED</color>.";
         }
 
         private void EnsureSymmetricRoadLayout()
@@ -144,7 +311,7 @@ namespace RoadSafetyLearningGame.Level1
                 return;
             }
 
-            SetRect(road, new Vector2(0f, -124f), new Vector2(1920f, 352f));
+            SetRect(road, new Vector2(0f, -124f), new Vector2(LaneHalfLength * 2f, 352f));
             if (road.GetComponent<RectMask2D>() == null)
             {
                 road.gameObject.AddComponent<RectMask2D>();
@@ -154,10 +321,10 @@ namespace RoadSafetyLearningGame.Level1
             RectTransform lowerLane = GetOrCreateLane(road, "LowerRightMovingLane", -56f, 170f);
             MoveLaneToContainer(nearLaneSpawn, nearLaneExit, nearLaneCars, lowerLane);
             MoveLaneToContainer(farLaneSpawn, farLaneExit, farLaneCars, upperLane);
-            nearLaneSpawn.anchoredPosition = new Vector2(-820f, 0f);
-            nearLaneExit.anchoredPosition = new Vector2(1120f, 0f);
-            farLaneSpawn.anchoredPosition = new Vector2(820f, 0f);
-            farLaneExit.anchoredPosition = new Vector2(-1120f, 0f);
+            nearLaneSpawn.anchoredPosition = new Vector2(-LaneHalfLength, 0f);
+            nearLaneExit.anchoredPosition = new Vector2(LaneHalfLength, 0f);
+            farLaneSpawn.anchoredPosition = new Vector2(LaneHalfLength, 0f);
+            farLaneExit.anchoredPosition = new Vector2(-LaneHalfLength, 0f);
         }
 
         private static RectTransform GetOrCreateLane(RectTransform road, string name, float y, float height)
@@ -170,7 +337,7 @@ namespace RoadSafetyLearningGame.Level1
                 lane.SetParent(road, false);
             }
 
-            SetRect(lane, new Vector2(0f, y), new Vector2(1920f, height));
+            SetRect(lane, new Vector2(0f, y), new Vector2(LaneHalfLength * 2f, height));
             if (lane.GetComponent<RectMask2D>() == null)
             {
                 lane.gameObject.AddComponent<RectMask2D>();
@@ -241,7 +408,7 @@ namespace RoadSafetyLearningGame.Level1
                 return;
             }
 
-            RectTransform island = canvas.transform.Find("CenterWaitingIsland") as RectTransform;
+            island = canvas.transform.Find("CenterWaitingIsland") as RectTransform;
             if (island == null)
             {
                 Sprite sprite = Resources.Load<Sprite>("Level1/CenterWaitingIsland");
@@ -267,9 +434,7 @@ namespace RoadSafetyLearningGame.Level1
                 island = image.rectTransform;
             }
 
-            SetRect(island, new Vector2(0f, centerRefugeY), new Vector2(1900f, 130f));
-            island.pivot = new Vector2(0.5f, 0.22f);
-            island.anchoredPosition = new Vector2(0f, centerRefugeY);
+            SetRect(island, new Vector2(0f, centerRefugeY), new Vector2(1900f, 54f));
             Image islandImage = island.GetComponent<Image>();
             if (islandImage != null)
             {
@@ -300,11 +465,18 @@ namespace RoadSafetyLearningGame.Level1
             RectTransform nearRoot = nearRedLight != null ? nearRedLight.transform.parent.parent as RectTransform : null;
             RectTransform farRoot = farRedLight != null ? farRedLight.transform.parent.parent as RectTransform : null;
             TMP_FontAsset labelFont = resultTitle != null ? resultTitle.font : null;
-            StyleTrafficSignal(nearRoot, nearRedLight, nearYellowLight, nearGreenLight, "RIGHT LANE", new Vector2(-400f, -315f), labelFont);
-            StyleTrafficSignal(farRoot, farRedLight, farYellowLight, farGreenLight, "LEFT LANE", new Vector2(400f, 155f), labelFont);
+            StyleTrafficSignal(nearRoot, nearRedLight, nearYellowLight, nearGreenLight, "NEAR LANE", new Vector2(400f, -315f), -104f, labelFont);
+            StyleTrafficSignal(farRoot, farRedLight, farYellowLight, farGreenLight, "FAR LANE", new Vector2(-400f, 165f), 172f, labelFont);
+
+            // The far signal stands on the far sidewalk, so passing cars are drawn in front of it.
+            Transform road = nearLaneSpawn != null ? nearLaneSpawn.parent.parent : null;
+            if (farRoot != null && road != null && farRoot.parent == road.parent && farRoot.GetSiblingIndex() > road.GetSiblingIndex())
+            {
+                farRoot.SetSiblingIndex(road.GetSiblingIndex());
+            }
         }
 
-        private static void StyleTrafficSignal(RectTransform root, Image red, Image yellow, Image green, string label, Vector2 position, TMP_FontAsset font)
+        private static void StyleTrafficSignal(RectTransform root, Image red, Image yellow, Image green, string label, Vector2 position, float labelY, TMP_FontAsset font)
         {
             if (root == null || red == null || yellow == null || green == null)
             {
@@ -331,6 +503,11 @@ namespace RoadSafetyLearningGame.Level1
             StyleSignalLamp(yellow);
             StyleSignalLamp(green);
 
+            Image plate = GetOrCreateSignalPart(root, "LabelPlate", new Color(0.02f, 0.11f, 0.27f, 1f));
+            plate.sprite = head.GetComponent<Image>().sprite;
+            plate.type = Image.Type.Sliced;
+            SetRect(plate.rectTransform, new Vector2(0f, labelY), new Vector2(156f, 38f));
+
             TextMeshProUGUI direction = root.Find("DirectionLabel")?.GetComponent<TextMeshProUGUI>();
             if (direction == null)
             {
@@ -345,7 +522,7 @@ namespace RoadSafetyLearningGame.Level1
             direction.alignment = TextAlignmentOptions.Center;
             direction.color = Color.white;
             direction.raycastTarget = false;
-            SetRect(direction.rectTransform, new Vector2(0f, -104f), new Vector2(148f, 32f));
+            SetRect(direction.rectTransform, new Vector2(0f, labelY), new Vector2(148f, 32f));
             direction.transform.SetAsLastSibling();
         }
 
@@ -394,13 +571,20 @@ namespace RoadSafetyLearningGame.Level1
 
         private void Update()
         {
-            if (!gameplayStarted || gameEnded)
+            if (!gameplayStarted || accident)
             {
                 return;
             }
 
             MoveLane(nearLaneCars, 1f, nearLaneExit, Time.deltaTime);
             MoveLane(farLaneCars, -1f, farLaneExit, Time.deltaTime);
+
+            if (gameEnded)
+            {
+                return;
+            }
+
+            UpdateHint();
 
             if (crossing && selectedPlayer != null && IsHitByMovingCar())
             {
@@ -423,7 +607,7 @@ namespace RoadSafetyLearningGame.Level1
                 LockPlayerToWaitingArea();
             }
 
-            if (!crossing && Time.unscaledTime >= acceptInputAfter && PointerPressed())
+            if (!crossing && Time.unscaledTime >= acceptInputAfter && PointerPressed() && !PointerOverBackButton())
             {
                 if (waitingAtCenter)
                 {
@@ -458,6 +642,9 @@ namespace RoadSafetyLearningGame.Level1
             playerGameplaySiblingIndex = selectedPlayer.GetSiblingIndex();
             selectedPlayer.anchoredPosition = new Vector2(0f, bottomSidewalkY);
             selectedPlayer.localScale = Vector3.one;
+            playerRig = CharacterRig.Create(selectedPlayer, value);
+            // The other child waits as a friend across the road.
+            friendRig = AddFarCharacter(value == "Boy" ? "Girl" : "Boy", nearLaneSpawn.parent.parent as RectTransform, 125f);
             SetActive(selectedPlayer, true);
             SetActive(other, false);
             SetActive(characterChoiceOverlay, false);
@@ -466,6 +653,10 @@ namespace RoadSafetyLearningGame.Level1
             PlayerPrefs.Save();
 
             gameplayStarted = true;
+            if (hintText != null)
+            {
+                hintText.transform.parent.gameObject.SetActive(true);
+            }
             acceptInputAfter = Time.unscaledTime + 0.3f;
             PrimeLane(nearLaneCars, nearLaneSpawn, 1f);
             PrimeLane(farLaneCars, farLaneSpawn, -1f);
@@ -482,6 +673,7 @@ namespace RoadSafetyLearningGame.Level1
             }
 
             crossingStartedDangerous = nearLightState != LightColor.Red;
+            laneBeingCrossed = nearLaneCars;
             crossingRoutine = StartCoroutine(CrossFirstLane());
         }
 
@@ -495,6 +687,10 @@ namespace RoadSafetyLearningGame.Level1
             if (farLightState != LightColor.Red)
             {
                 acceptInputAfter = Time.unscaledTime + 0.3f;
+                if (hintText != null)
+                {
+                    StartCoroutine(PopHint());
+                }
                 return;
             }
 
@@ -502,12 +698,25 @@ namespace RoadSafetyLearningGame.Level1
             centerInputArmed = false;
             DetachPlayerFromWaitingAnchor();
             crossing = true;
+            laneBeingCrossed = farLaneCars;
             crossingRoutine = StartCoroutine(CrossSecondLane());
         }
 
-        public void NotifyVehicleCollision()
+        // Draws the eye to "wait until it is red" after a tap that came too early.
+        private IEnumerator PopHint()
         {
-            if (gameplayStarted && crossing && !gameEnded)
+            Transform banner = hintText.transform.parent;
+            for (float t = 0f; t < 0.3f; t += Time.deltaTime)
+            {
+                banner.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(t / 0.3f * Mathf.PI));
+                yield return null;
+            }
+            banner.localScale = Vector3.one;
+        }
+
+        public void NotifyVehicleCollision(Level1TrafficVehicle vehicle)
+        {
+            if (gameplayStarted && crossing && !gameEnded && Array.IndexOf(laneBeingCrossed, vehicle.transform as RectTransform) >= 0)
             {
                 Accident();
             }
@@ -527,15 +736,7 @@ namespace RoadSafetyLearningGame.Level1
                     continue;
                 }
 
-                allCars.Add(car);
                 carSpeeds[car] = 0f;
-                CanvasGroup canvasGroup = car.GetComponent<CanvasGroup>();
-                if (canvasGroup == null)
-                {
-                    canvasGroup = car.gameObject.AddComponent<CanvasGroup>();
-                }
-                canvasGroup.alpha = 0f;
-                carCanvasGroups[car] = canvasGroup;
                 car.gameObject.SetActive(false);
             }
         }
@@ -556,11 +757,10 @@ namespace RoadSafetyLearningGame.Level1
                     continue;
                 }
 
-                float x = spawn.anchoredPosition.x + direction * (220f + i * 430f);
+                float x = spawn.anchoredPosition.x + direction * (500f + i * 400f);
                 car.anchoredPosition = new Vector2(x, 0f);
                 carSpeeds[car] = 0f;
                 car.gameObject.SetActive(true);
-                UpdateCarEntryVisibility(car, direction, x);
             }
         }
 
@@ -636,46 +836,6 @@ namespace RoadSafetyLearningGame.Level1
             farLightState = farState;
             SetSignal(nearRedLight, nearYellowLight, nearGreenLight, nearState);
             SetSignal(farRedLight, farYellowLight, farGreenLight, farState);
-            if (nearState == LightColor.Red)
-            {
-                ClearCarsFromZebra(nearLaneCars, 1f);
-            }
-            if (farState == LightColor.Red)
-            {
-                ClearCarsFromZebra(farLaneCars, -1f);
-            }
-        }
-
-        private void ClearCarsFromZebra(RectTransform[] laneCars, float direction)
-        {
-            if (laneCars == null)
-            {
-                return;
-            }
-
-            const float crossingHalfWidth = 125f;
-            const float clearance = 42f;
-            foreach (RectTransform car in laneCars)
-            {
-                if (car == null || !car.gameObject.activeSelf)
-                {
-                    continue;
-                }
-
-                float halfWidth = car.rect.width * 0.5f;
-                float left = car.anchoredPosition.x - halfWidth;
-                float right = car.anchoredPosition.x + halfWidth;
-                if (right <= -crossingHalfWidth || left >= crossingHalfWidth)
-                {
-                    continue;
-                }
-
-                bool passedCrossingCenter = car.anchoredPosition.x * direction >= 0f;
-                float clearedX = (passedCrossingCenter ? direction : -direction) *
-                                 (crossingHalfWidth + clearance + halfWidth);
-                car.anchoredPosition = new Vector2(clearedX, 0f);
-                carSpeeds[car] = passedCrossingCenter ? carSpeed : 0f;
-            }
         }
 
         private static void SetSignal(Image red, Image yellow, Image green, LightColor state)
@@ -699,10 +859,6 @@ namespace RoadSafetyLearningGame.Level1
                     {
                         car.anchoredPosition = spawn.anchoredPosition;
                         carSpeeds[car] = 0f;
-                        if (carCanvasGroups.TryGetValue(car, out CanvasGroup canvasGroup))
-                        {
-                            canvasGroup.alpha = 0f;
-                        }
                         car.gameObject.SetActive(true);
                     }
                 }
@@ -774,79 +930,45 @@ namespace RoadSafetyLearningGame.Level1
                 }
 
                 float x = car.anchoredPosition.x;
-                float targetSpeed = DetermineTargetSpeed(car, laneCars, direction);
-                float speed = Mathf.MoveTowards(carSpeeds[car], targetSpeed, deltaTime * 360f);
-                x += speed * direction * deltaTime;
+                float gap = DistanceToStop(car, laneCars, direction);
+                // Fastest speed from which the car can still brake to a stop within the gap.
+                float targetSpeed = Mathf.Min(carSpeed, Mathf.Sqrt(2f * CarAcceleration * gap));
+                float speed = targetSpeed < carSpeeds[car]
+                    ? targetSpeed
+                    : Mathf.MoveTowards(carSpeeds[car], targetSpeed, deltaTime * CarAcceleration);
+                float step = Mathf.Min(speed * deltaTime, gap);
+                x += step * direction;
                 carSpeeds[car] = speed;
                 // Lane containers define the travel line; never allow vertical drift.
                 car.anchoredPosition = new Vector2(x, 0f);
-                UpdateCarEntryVisibility(car, direction, x);
 
                 if ((direction > 0f && x >= exit.anchoredPosition.x) || (direction < 0f && x <= exit.anchoredPosition.x))
                 {
                     car.gameObject.SetActive(false);
                     carSpeeds[car] = 0f;
+                    committedCars.Remove(car);
                 }
             }
         }
 
-        private void UpdateCarEntryVisibility(RectTransform car, float direction, float x)
+        /// <summary>Free road ahead of the car: up to the stop line if it must stop, and never into the car in front.</summary>
+        private float DistanceToStop(RectTransform car, RectTransform[] laneCars, float direction)
         {
-            if (!carCanvasGroups.TryGetValue(car, out CanvasGroup canvasGroup))
-            {
-                return;
-            }
-
-            canvasGroup.alpha = direction > 0f
-                ? Mathf.InverseLerp(-650f, -500f, x)
-                : Mathf.InverseLerp(650f, 500f, x);
-        }
-
-        private float DetermineTargetSpeed(RectTransform car, RectTransform[] laneCars, float direction)
-        {
-            const float crossingHalfWidth = 125f;
-            const float stopBuffer = 42f;
-            const float brakingDistance = 230f;
+            float x = car.anchoredPosition.x * direction;
             float halfWidth = car.rect.width * 0.5f;
-            float x = car.anchoredPosition.x;
-            float baseStopX = direction > 0f
-                ? -crossingHalfWidth - stopBuffer - halfWidth
-                : crossingHalfWidth + stopBuffer + halfWidth;
-            float desiredStopX = QueueStopPosition(car, laneCars, direction, baseStopX);
-            bool alreadyClearing = direction > 0f
-                ? x - halfWidth > crossingHalfWidth
-                : x + halfWidth < -crossingHalfWidth;
-            LightColor laneLight = direction > 0f ? nearLightState : farLightState;
+            float toLine = -CrossingHalfWidth - StopBuffer - halfWidth - x;
+            float speed = carSpeeds[car];
+            LightColor light = direction > 0f ? nearLightState : farLightState;
+            // Drivers also wait for a child who started crossing on red, even if the light changes meanwhile.
+            bool childOnRoad = crossing && !crossingStartedDangerous && laneBeingCrossed == laneCars;
+            bool mayGo = light == LightColor.Green && !childOnRoad;
 
-            if (laneLight == LightColor.Green || alreadyClearing)
+            if (mayGo && toLine < speed * speed / (2f * CarAcceleration))
             {
-                return carSpeed;
+                committedCars.Add(car);
             }
 
-            float remaining = (desiredStopX - x) * direction;
-            if (laneLight == LightColor.Yellow)
-            {
-                bool closeToCrossing = remaining < brakingDistance * 0.7f;
-                return closeToCrossing ? carSpeed : carSpeed * 0.42f;
-            }
-
-            if (remaining <= 0f)
-            {
-                car.anchoredPosition = new Vector2(desiredStopX, car.anchoredPosition.y);
-                return 0f;
-            }
-
-            return remaining < brakingDistance
-                ? carSpeed * Mathf.Clamp01(remaining / brakingDistance)
-                : carSpeed;
-        }
-
-        private float QueueStopPosition(RectTransform car, RectTransform[] laneCars, float direction, float baseStopX)
-        {
-            float stopX = baseStopX;
-            float x = car.anchoredPosition.x;
-            float halfWidth = car.rect.width * 0.5f;
-
+            float gap = mayGo || committedCars.Contains(car) ? float.MaxValue : Mathf.Max(0f, toLine);
             foreach (RectTransform other in laneCars)
             {
                 if (other == null || other == car || !other.gameObject.activeSelf)
@@ -854,17 +976,17 @@ namespace RoadSafetyLearningGame.Level1
                     continue;
                 }
 
-                float signedAhead = (other.anchoredPosition.x - x) * direction;
-                if (signedAhead <= 0f)
+                float ahead = other.anchoredPosition.x * direction - x;
+                if (ahead > 0f)
                 {
-                    continue;
+                    // Add the leader's own braking distance, so a moving queue keeps moving.
+                    float leaderSpeed = carSpeeds[other];
+                    float leaderBraking = leaderSpeed * leaderSpeed / (2f * CarAcceleration);
+                    gap = Mathf.Min(gap, Mathf.Max(0f, ahead - other.rect.width * 0.5f - halfWidth - minimumSpacing + leaderBraking));
                 }
-
-                float queued = other.anchoredPosition.x - direction * (other.rect.width * 0.5f + halfWidth + minimumSpacing);
-                stopX = direction > 0f ? Mathf.Min(stopX, queued) : Mathf.Max(stopX, queued);
             }
 
-            return stopX;
+            return gap;
         }
 
         private IEnumerator CrossFirstLane()
@@ -889,19 +1011,24 @@ namespace RoadSafetyLearningGame.Level1
 
         private IEnumerator CrossSecondLane()
         {
-            yield return MovePlayerSegment(selectedPlayer.anchoredPosition.y, topSidewalkY, crossingDuration * 0.5f, false, 1f);
+            float farStandingY = StandingY(FarSidewalkFeetY, selectedPlayer.rect.height, FarPlayerScale, CharacterBottomPaddingRatio());
+            yield return MovePlayerSegment(selectedPlayer.anchoredPosition.y, farStandingY, crossingDuration * 0.5f, false, FarPlayerScale);
             if (!gameEnded)
             {
-                selectedPlayer.anchoredPosition = new Vector2(0f, topSidewalkY);
+                selectedPlayer.anchoredPosition = new Vector2(0f, farStandingY);
                 CompleteCrossing();
             }
         }
 
         private float CenterStandingY()
         {
-            float halfHeight = selectedPlayer.rect.height * WaitingPlayerScale * 0.5f;
-            float transparentPadding = selectedPlayer.rect.height * WaitingPlayerScale * CharacterBottomPaddingRatio();
-            return centerRefugeY + WaitingIslandSurfaceOffset + halfHeight - transparentPadding;
+            return StandingY(centerRefugeY + WaitingIslandSurfaceOffset, selectedPlayer.rect.height, WaitingPlayerScale, CharacterBottomPaddingRatio());
+        }
+
+        // Center height that puts the visible shoes, not the transparent edge of the picture, at feetY.
+        private static float StandingY(float feetY, float height, float scale, float bottomPadding)
+        {
+            return feetY + height * scale * (0.5f - bottomPadding);
         }
 
         private float CharacterBottomPaddingRatio()
@@ -922,7 +1049,7 @@ namespace RoadSafetyLearningGame.Level1
             }
             SetRect(waitingAnchor, new Vector2(0f, CenterStandingY()), Vector2.one);
             selectedPlayer.anchoredPosition = Vector2.zero;
-            selectedPlayer.localScale = Vector3.one;
+            selectedPlayer.localScale = Vector3.one * WaitingPlayerScale;
             selectedPlayer.localRotation = Quaternion.identity;
         }
 
@@ -936,7 +1063,7 @@ namespace RoadSafetyLearningGame.Level1
             SetRect(waitingAnchor, new Vector2(0f, CenterStandingY()), Vector2.one);
             selectedPlayer.SetParent(waitingAnchor, false);
             selectedPlayer.anchoredPosition = Vector2.zero;
-            selectedPlayer.localScale = Vector3.one;
+            selectedPlayer.localScale = Vector3.one * WaitingPlayerScale;
             selectedPlayer.localRotation = Quaternion.identity;
         }
 
@@ -949,7 +1076,7 @@ namespace RoadSafetyLearningGame.Level1
 
             selectedPlayer.SetParent(playerGameplayParent, true);
             selectedPlayer.SetSiblingIndex(Mathf.Clamp(playerGameplaySiblingIndex, 0, playerGameplayParent.childCount - 1));
-            selectedPlayer.localScale = Vector3.one;
+            selectedPlayer.localScale = Vector3.one * WaitingPlayerScale;
             selectedPlayer.localRotation = Quaternion.identity;
         }
 
@@ -992,7 +1119,7 @@ namespace RoadSafetyLearningGame.Level1
         private bool IsHitByMovingCar()
         {
             Rect playerRect = WorldRect(selectedPlayer, 0.5f, 0.72f);
-            foreach (RectTransform car in allCars)
+            foreach (RectTransform car in laneBeingCrossed)
             {
                 if (car == null || !car.gameObject.activeSelf || carSpeeds[car] < 1f)
                 {
@@ -1028,13 +1155,6 @@ namespace RoadSafetyLearningGame.Level1
             }
 
             EndRound("ACCIDENT!", "That was dangerous.\nCheck each lane and cross only when its light is RED.", false);
-            StartCoroutine(RestartAfterAccident());
-        }
-
-        private IEnumerator RestartAfterAccident()
-        {
-            yield return new WaitForSecondsRealtime(accidentResetDelay);
-            Retry();
         }
 
         private void CompleteCrossing()
@@ -1047,6 +1167,7 @@ namespace RoadSafetyLearningGame.Level1
         private void EndRound(string title, string message, bool success)
         {
             gameEnded = true;
+            accident = !success;
             crossing = false;
             waitingAtCenter = false;
             centerInputArmed = false;
@@ -1063,7 +1184,67 @@ namespace RoadSafetyLearningGame.Level1
                 resultMessage.text = message;
             }
 
+            StartCoroutine(ShowResult(success));
+            if (hintText != null)
+            {
+                hintText.transform.parent.gameObject.SetActive(false);
+            }
+        }
+
+        // Lets the child see what happened before the message covers the road.
+        private IEnumerator ShowResult(bool success)
+        {
+            if (success)
+            {
+                playerRig.Cheer();
+                friendRig.Cheer();
+                StartCoroutine(Confetti());
+            }
+            else
+            {
+                playerRig.Startle();
+            }
+
+            yield return new WaitForSeconds(success ? 1.5f : 0.7f);
+            resultPanel.SetAsLastSibling();
             SetActive(resultPanel, true);
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.3f)
+            {
+                // Ease out with a small overshoot.
+                float u = t - 1f;
+                resultPanel.localScale = Vector3.one * (1f + 2.7f * u * u * u + 1.7f * u * u);
+                yield return null;
+            }
+            resultPanel.localScale = Vector3.one;
+        }
+
+        private IEnumerator Confetti()
+        {
+            Color[] colors = { new Color(1f, 0.8f, 0.1f), new Color(0.2f, 0.75f, 0.3f), new Color(0.95f, 0.25f, 0.3f), new Color(0.2f, 0.55f, 0.95f) };
+            var pieces = new RectTransform[48];
+            var velocities = new Vector2[pieces.Length];
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                pieces[i] = CharacterRig.AddImage(transform, "Confetti", null, colors[i % colors.Length]).rectTransform;
+                SetRect(pieces[i], new Vector2(Random.Range(-60f, 60f), 160f), new Vector2(14f, 20f));
+                velocities[i] = new Vector2(Random.Range(-480f, 480f), Random.Range(250f, 760f));
+            }
+
+            for (float t = 0f; t < 3f; t += Time.deltaTime)
+            {
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    velocities[i] = new Vector2(velocities[i].x * (1f - Time.deltaTime), Mathf.Max(-420f, velocities[i].y - 900f * Time.deltaTime));
+                    pieces[i].anchoredPosition += velocities[i] * Time.deltaTime;
+                    pieces[i].localRotation = Quaternion.Euler(0f, 0f, t * 300f + i * 40f);
+                }
+                yield return null;
+            }
+
+            foreach (RectTransform piece in pieces)
+            {
+                Destroy(piece.gameObject);
+            }
         }
 
         private void StopGameplayCoroutines()
@@ -1080,6 +1261,7 @@ namespace RoadSafetyLearningGame.Level1
 
         public void Retry()
         {
+            replaySameCharacter = true;
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
@@ -1092,9 +1274,18 @@ namespace RoadSafetyLearningGame.Level1
         {
             if (lamp != null)
             {
-                Color unlitHousing = new Color(0.025f, 0.03f, 0.035f, 1f);
-                lamp.color = active ? activeColor : Color.Lerp(unlitHousing, activeColor, 0.18f);
+                SignalLamp signal = lamp.GetComponent<SignalLamp>();
+                if (signal == null)
+                {
+                    signal = lamp.gameObject.AddComponent<SignalLamp>();
+                }
+                signal.SetLit(active, activeColor);
             }
+        }
+
+        private bool PointerOverBackButton()
+        {
+            return backButton != null && RectTransformUtility.RectangleContainsScreenPoint(backButton, Input.mousePosition, GetComponent<Canvas>().worldCamera);
         }
 
         private static bool PointerPressed()

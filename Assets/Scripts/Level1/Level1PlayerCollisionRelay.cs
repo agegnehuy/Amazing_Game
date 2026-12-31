@@ -13,9 +13,10 @@ namespace RoadSafetyLearningGame.Level1
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            if (controller != null && other.GetComponentInParent<Level1TrafficVehicle>() != null)
+            Level1TrafficVehicle vehicle = other.GetComponentInParent<Level1TrafficVehicle>();
+            if (controller != null && vehicle != null)
             {
-                controller.NotifyVehicleCollision();
+                controller.NotifyVehicleCollision(vehicle);
             }
         }
     }
