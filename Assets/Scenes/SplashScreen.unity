@@ -548,7 +548,7 @@ MonoBehaviour:
     <color=#D71920>LEARNING GAME</color>'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
-  m_sharedMaterial: {fileID: 1613293338}
+  m_sharedMaterial: {fileID: 4055290819047022677, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1141,7 +1141,7 @@ MonoBehaviour:
     <size=22><color=#15356A>FOUNDATION</color></size>'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
-  m_sharedMaterial: {fileID: 1613293338}
+  m_sharedMaterial: {fileID: 4055290819047022677, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1259,7 +1259,7 @@ MonoBehaviour:
   m_text: LOADING...
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
-  m_sharedMaterial: {fileID: 1613293338}
+  m_sharedMaterial: {fileID: 4055290819047022677, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1415,7 +1415,7 @@ MonoBehaviour:
   m_text: "LEARN \u2022 PLAY \u2022 STAY SAFE"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
-  m_sharedMaterial: {fileID: 1613293338}
+  m_sharedMaterial: {fileID: 4055290819047022677, guid: f68decafecb33ad2098ae6c304fd7498, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

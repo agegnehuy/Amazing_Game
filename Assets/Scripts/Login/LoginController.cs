@@ -36,6 +36,13 @@ namespace RoadSafetyLearningGame.Login
         private void Awake()
         {
             EnsureStandaloneInputModule();
+            var kit = new Stages.StageKit(validationMessageText.font, null, startGameButton.image.sprite);
+            var privacy = (RectTransform)kit.NewButton(transform, "PrivacyPolicy", "Privacy Policy",
+                Stages.StageKit.Navy, Vector2.zero, new Vector2(294f, 88f),
+                () => Application.OpenURL("https://kidy-road-safety-privacy.kidy-foundat-7871.chatgpt.site/")).transform;
+            privacy.anchorMin = privacy.anchorMax = privacy.pivot = Vector2.zero;
+            privacy.anchoredPosition = new Vector2(20f, 20f);
+            privacy.gameObject.AddComponent<UI.SafeAreaOffset>();
             RepairInputField(childNameInput, TMP_InputField.ContentType.Standard);
 
             if (childNameInput != null)
